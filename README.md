@@ -58,6 +58,10 @@ Anyone can turn out to be a threat or harmless, so trainees learn to read hands 
 
 Left-handed users can swap hands in the menu.
 
+## How bullets behave
+
+Rounds take time to arrive, slow down and drop. Concrete, brick, plaster and earth stop them; wooden crates, drums and sheet metal hide you but do not always stop a round. A carbine round can pass through one person into the next, and that counts against the trainee. A shot is judged by what the person was doing when the trigger was pulled. Rounds that skip off a hard surface are shown and heard but never hurt anyone. The values are in `src/weapons/ballistics.js` and are tuned for training, not measured.
+
 ## Safety
 
 The headset shows a briefing before anyone can train, warns at the edge of the floor, freezes when the headset comes off, and calls a break after 30 minutes. Read [docs/safety.md](docs/safety.md) before running a session. Do not use the headsets in direct sun.

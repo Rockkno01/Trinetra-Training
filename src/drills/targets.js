@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { V3, clamp } from '../core/math.js';
-import { silhouetteTexture, holeTexture } from '../world/decals.js';
+import { silhouetteTexture, punchTexture } from '../world/decals.js';
 // Pop-up silhouettes and swinging steel on the range.
 export class Targets {
   constructor(group, mats) {
-    this.list = []; const face = new THREE.MeshStandardMaterial({ map: silhouetteTexture(), roughness: .9, alphaTest: .5 }), wood = mats.wood, steel = new THREE.MeshStandardMaterial({ color: 0xe9e4d6, roughness: .45, metalness: .3 }), dark = mats.steel; this.hole = new THREE.MeshBasicMaterial({ map: holeTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
+    this.list = []; const face = new THREE.MeshStandardMaterial({ map: silhouetteTexture(), roughness: .9, alphaTest: .5 }), wood = mats.wood, steel = new THREE.MeshStandardMaterial({ color: 0xe9e4d6, roughness: .45, metalness: .3 }), dark = mats.steel; this.hole = new THREE.MeshBasicMaterial({ map: punchTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
     const fixed = { wood: [], steel: [] }, still = (m, w, h, d, x, y, z, tone) => { const g = new THREE.BoxGeometry(w, h, d).translate(x, y, z); g.setAttribute('color', new THREE.Float32BufferAttribute(new Array(72).fill(tone), 3)); fixed[m].push(g); };
     const shape = new THREE.Shape(); shape.moveTo(-.25, 0); shape.lineTo(-.26, .62); shape.quadraticCurveTo(-.24, .73, -.08, .75); shape.quadraticCurveTo(-.12, 1.01, 0, 1.02); shape.quadraticCurveTo(.12, 1.01, .08, .75); shape.quadraticCurveTo(.24, .73, .26, .62); shape.lineTo(.25, 0); const sg = new THREE.ShapeGeometry(shape, 10), uv = sg.attributes.uv, ps = sg.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, ps.getX(i) / .54 + .5, ps.getY(i) / 1.05);
     const paper = (x, z) => { const pivot = new THREE.Group(); pivot.position.set(x, .42, z); const m = new THREE.Mesh(sg, face); m.castShadow = m.receiveShadow = true; pivot.add(m); still('wood', .8, .4, .14, x, .2, z + .16, .75); group.add(pivot); this.list.push({ id: this.list.length, kind: 'paper', d: -z, pivot, up: 0, want: 0, holes: [], swing: 0, v: 0 }); };
@@ -16,7 +16,7 @@ export class Targets {
   }
   present(t) { t.want = 1; for (const h of t.holes) h.removeFromParent(); t.holes = []; } drop(t) { if (t.kind === 'paper') t.want = 0; }
   all(up) { for (const t of this.list) if (t.kind === 'paper') up ? this.present(t) : this.drop(t); }
-  raycast(o, d) { let best = null; for (const t of this.list) { if (t.up < .7) continue; const z = t.pivot.position.z; if (Math.abs(d.z) < 1e-6) continue; const s = (z - o.z) / d.z; if (s <= 0 || (best && s > best.dist)) continue; const x = o.x + d.x * s - t.pivot.position.x, y = o.y + d.y * s - t.pivot.position.y;
+  raycast(o, d, skip) { let best = null; for (const t of this.list) { if (t.up < .7 || skip?.has(t)) continue; const z = t.pivot.position.z; if (Math.abs(d.z) < 1e-6) continue; const s = (z - o.z) / d.z; if (s <= 0 || (best && s > best.dist)) continue; const x = o.x + d.x * s - t.pivot.position.x, y = o.y + d.y * s - t.pivot.position.y;
       if (t.kind === 'steel') { const dy = y + .3 + t.r; if (x * x + dy * dy <= t.r * t.r) best = { dist: s, target: t, points: 10, x, y, zone: 'A' }; } else { const head = Math.hypot(x / .115, (y - .88) / .145) <= 1, body = y > 0 && y < .75 && Math.abs(x) < .255; if (head || body) { const A = (Math.abs(x) < .091 && y > .32 && y < .62) || (Math.abs(x) < .044 && y > .82 && y < .93), Cz = Math.abs(x) < .167 && y > .19 && y < .66; best = { dist: s, target: t, points: A ? 10 : Cz ? 7 : 4, x, y, zone: A ? 'A' : Cz ? 'C' : 'D' }; } } } return best; }
   hit(h) { const t = h.target; if (t.kind === 'steel') { t.v += 5 / (1 + t.r * 3); t.m.material.color.multiplyScalar(.94); return; } const q = new THREE.Mesh(Targets.g ||= new THREE.PlaneGeometry(.05, .05), this.hole); q.position.set(h.x, h.y, .002); t.pivot.add(q); t.holes.push(q); if (t.holes.length > 14) t.holes.shift().removeFromParent(); }
   update(dt) { let mv = false; for (const t of this.list) { if (t.kind === 'paper') { const u = clamp(t.up + Math.sign(t.want - t.up) * dt * 4.5, 0, 1); if (u !== t.up) mv = true; t.up = u; t.pivot.rotation.x = -(1 - u) * Math.PI / 2; } else { t.v += (-t.swing * 30 - t.v * 1.1) * dt; t.swing += t.v * dt; t.pivot.rotation.x = -t.swing * .16; if (Math.abs(t.v) > .05) mv = true; } } return mv; }

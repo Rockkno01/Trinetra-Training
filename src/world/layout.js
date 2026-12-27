@@ -12,20 +12,21 @@ export const TINT = {
 };
 
 function builder() {
-  const z = { boxes: [], shapes: [], signs: [], trees: [], colliders: [], floors: [], decals: [], lamps: [] };
-  // solid: stops bullets, sight and people.   rot: yaw for props (collides as its AABB)
+  const z = { boxes: [], shapes: [], signs: [], trees: [], colliders: [], floors: [], decals: [], lamps: [], extras: [] };
+  // solid: stops sight and people, and bullets unless they can punch through.   rot: yaw for props (people collide with its AABB)
   z.box = (m, cx, cy, cz, w, h, d, o = {}) => {
     const b = { m, c: [cx, cy, cz], s: [w, h, d], tint: o.tint || 'none', rot: o.rot || 0, cell: o.cell };
     z.boxes.push(b);
-    if (o.solid !== false) {
+    if (o.solid === 'shots') z.extras.push({ min: [cx - w / 2, cy - h / 2, cz - d / 2], max: [cx + w / 2, cy + h / 2, cz + d / 2], m, tint: b.tint }); // pavements, floors, fittings: only bullets meet these
+    if (o.solid === undefined || o.solid === true) {
       const c = Math.abs(Math.cos(b.rot)), s = Math.abs(Math.sin(b.rot)), hx = (w * c + d * s) / 2, hz = (w * s + d * c) / 2;
-      z.colliders.push({ min: [cx - hx, cy - h / 2, cz - hz], max: [cx + hx, cy + h / 2, cz + hz], m, tint: b.tint, thin: !!o.thin });
+      z.colliders.push({ min: [cx - hx, cy - h / 2, cz - hz], max: [cx + hx, cy + h / 2, cz + hz], m, tint: b.tint, shape: b.rot ? { rot: b.rot, x: cx, z: cz, hx: w / 2, hz: d / 2 } : undefined });
     }
     return b;
   };
   z.cyl = (m, x, y, zz, r, h, o = {}) => {
     z.shapes.push({ kind: 'cyl', m, c: [x, y, zz], r, r2: o.r2 ?? r, h, axis: o.axis || 'y', tint: o.tint || 'none', seg: o.seg || 14 });
-    if (o.solid !== false) { const e = o.axis === 'x' ? [h / 2, r, r] : o.axis === 'z' ? [r, r, h / 2] : [r, h / 2, r]; z.colliders.push({ min: [x - e[0], y - e[1], zz - e[2]], max: [x + e[0], y + e[1], zz + e[2]], m, tint: o.tint }); }
+    if (o.solid === 'shots') z.extras.push({ min: [x - r, y - h / 2, zz - r], max: [x + r, y + h / 2, zz + r], m, tint: o.tint, shape: { r, x, z: zz } }); else if (o.solid !== false) { const e = o.axis === 'x' ? [h / 2, r, r] : o.axis === 'z' ? [r, r, h / 2] : [r, h / 2, r]; z.colliders.push({ min: [x - e[0], y - e[1], zz - e[2]], max: [x + e[0], y + e[1], zz + e[2]], m, tint: o.tint, shape: (o.axis || 'y') === 'y' ? { r, x, z: zz } : undefined }); }
   };
   // wall running along X (axis 'x') or Z (axis 'z'); openings: {at, w, h, sill} with `at` = centre along the wall
   z.wall = (m, axis, fixed, a0, a1, h, o = {}) => {
@@ -72,7 +73,7 @@ function builder() {
 export function rangeLayout() {
   const z = builder();
   z.floors.push({ m: 'dirt', x0: -30, x1: 30, z0: -120, z1: 14, y: 0, cell: 1.6, tint: 'none' });
-  z.box('concrete', 0, .03, 2, 15, .06, 7, { cell: .6, solid: false });
+  z.box('concrete', 0, .03, 2, 15, .06, 7, { cell: .6, solid: 'shots' });
   for (const x of [-7.2, -3.6, 3.6, 7.2]) for (const zz of [-1.3, 5.3]) z.box('steel', x, 1.65, zz, .12, 3.3, .12, { tint: 'steel' });
   for (const zz of [-1.3, 2, 5.3]) z.box('steel', 0, 3.34, zz, 15.2, .16, .12, { tint: 'steel', solid: false });
   z.box('corrugated', 0, 3.48, 2, 15.8, .05, 8, { cell: 1 });
@@ -109,7 +110,7 @@ export function rangeLayout() {
 export function townLayout() {
   const z = builder(), E = 5.6; // half street width to facades
   z.floors.push({ m: 'dirt', x0: -34, x1: 34, z0: -86, z1: 16, y: -.02, cell: 1.5 }, { m: 'asphalt', x0: -3.9, x1: 3.9, z0: -51, z1: 13, y: .005, cell: .75 });
-  for (const s of [-1, 1]) for (const [a, b] of [[13, -21.8], [-25.2, -46]]) z.box('concrete', s * 4.75, .07, (a + b) / 2, 1.7, .14, a - b, { cell: .75, solid: false, tint: 'greywash' });
+  for (const s of [-1, 1]) for (const [a, b] of [[13, -21.8], [-25.2, -46]]) z.box('concrete', s * 4.75, .07, (a + b) / 2, 1.7, .14, a - b, { cell: .75, solid: 'shots', tint: 'greywash' });
   for (let i = 0; i < 11; i++) z.box('paint', 0, .012, 9 - i * 5.4, .11, .006, 2.2, { solid: false, tint: 'white' });
 
   // shop-house: hollow ground floor behind the facade so people can step out of real doorways
@@ -118,7 +119,7 @@ export function townLayout() {
     z.wall(mat, 'z', x, z1, z0, H, { tint, open: doors });
     z.wall('plaster', 'z', back, z1, z0, H, { tint: 'greywash' });
     for (const zz of [z0 - .11, z1 + .11]) z.wall(mat, 'x', zz, Math.min(x, back), Math.max(x, back), H, { tint });
-    z.box('concrete', cx, .06, mid, 5, .14, len - .3, { solid: false, tint: 'greywash' });
+    z.box('concrete', cx, .06, mid, 5, .14, len - .3, { solid: 'shots', tint: 'greywash' });
     z.box('concrete', cx, H + .09, mid, 5.3, .18, len, { tint: 'greywash' });
     for (let f = 1; f < floors; f++) {
       const y = .18 + f * H, wins = []; for (let q = z1 + 1.5; q < z0 - 1; q += 2.6) wins.push({ at: q, w: 1.1, h: 1.35, sill: .95, frame: o.frame || 'white' });
@@ -142,8 +143,8 @@ export function townLayout() {
     for (const px of [x, back]) z.box(mat, px, top + .4, mid, .2, .8, len, { tint });
     for (const zz of [z0 - .1, z1 + .1]) z.box(mat, cx, top + .4, zz, 5, .8, .2, { tint });
     if (o.tank !== false) { z.cyl('paint', cx, top + .85, mid + 1, .62, 1.25, { tint: 'black', solid: false, seg: 20 }); z.cyl('paint', cx, top + 1.55, mid + 1, .62, .18, { r2: .25, tint: 'black', solid: false, seg: 20 }); }
-    z.cyl('paint', x - side * .16, top / 2, z0 - .35, .05, top, { tint: 'greywash', solid: false, seg: 8 }); z.decal('drip', side > 0 ? '-x' : '+x', x - side * .11, 1.6, z0 - .7, 1.2, 3); if (mat !== 'brick') z.decal('crack', side > 0 ? '-x' : '+x', x - side * .11, 2.2, z1 + .75, 1.3, 1.7);
-    for (let i = 0; i < (o.ac || 0); i++) { const zz = z1 + 1 + i * 3.1; z.box('paint', x - side * .3, 2.75 + (i % 2) * 3, zz, .34, .56, .8, { tint: 'white', solid: false }); z.cyl('steel', x - side * .48, 2.75 + (i % 2) * 3, zz, .2, .02, { axis: 'x', tint: 'black', solid: false, seg: 16 }); }
+    z.cyl('paint', x - side * .16, top / 2, z0 - .35, .05, top, { tint: 'greywash', solid: 'shots', seg: 8 }); z.decal('drip', side > 0 ? '-x' : '+x', x - side * .11, 1.6, z0 - .7, 1.2, 3); if (mat !== 'brick') z.decal('crack', side > 0 ? '-x' : '+x', x - side * .11, 2.2, z1 + .75, 1.3, 1.7);
+    for (let i = 0; i < (o.ac || 0); i++) { const zz = z1 + 1 + i * 3.1; z.box('paint', x - side * .3, 2.75 + (i % 2) * 3, zz, .34, .56, .8, { tint: 'white', solid: 'shots' }); z.cyl('steel', x - side * .48, 2.75 + (i % 2) * 3, zz, .2, .02, { axis: 'x', tint: 'black', solid: false, seg: 16 }); }
   };
   const door = (at, w = 1.15) => ({ at, w, h: 2.25 }), shop = (at, w = 2.6) => ({ at, w, h: 2.55, frame: 'steel' });
   const awning = (side, zz, w, tint) => { z.box('corrugated', side * (E - .75), 2.82, zz, 1.45, .035, w, { solid: false, tint }); for (const s of [-1, 1]) z.box('steel', side * (E - 1.4), 1.45, zz + s * (w / 2 - .08), .045, 2.75, .045, { solid: false, tint: 'steel' }); };
@@ -202,7 +203,7 @@ export function townLayout() {
   z.wall('concrete', 'z', -11, -77, -52, 2.7, { tint: 'greywash' }); z.wall('concrete', 'z', 11, -77, -52, 2.7, { tint: 'greywash' }); z.wall('concrete', 'x', -77, -11, 11, 2.7, { tint: 'greywash' });
   z.box('corrugated', -2.35, 1.25, -51.75, 1.5, 2.4, .06, { rot: 0, tint: 'olive' });
   const F = -61, B = -75, H = 3;
-  z.box('concrete', 0, .04, (F + B) / 2, 18, .08, F - B, { solid: false, cell: .8, tint: 'greywash' });
+  z.box('concrete', 0, .04, (F + B) / 2, 18, .08, F - B, { solid: 'shots', cell: .8, tint: 'greywash' });
   z.wall('plaster', 'x', F, -9, 9, H, { ...C, open: [{ at: 0, w: 1.5, h: 2.3 }, { at: -5, w: 1.7, h: 1.25, sill: .95 }, { at: 5, w: 1.7, h: 1.25, sill: .95 }] });
   z.wall('plaster', 'x', B, -9, 9, H, { ...C, open: [{ at: -5, w: 1.5, h: 1.2, sill: 1 }, { at: 0, w: 1.2, h: 2.3 }] });
   z.wall('plaster', 'z', -9, B, F, H, { ...C, open: [{ at: -64.5, w: 1.4, h: 1.2, sill: 1 }] }); z.wall('plaster', 'z', 9, B, F, H, { ...C, open: [{ at: -71.5, w: 1.4, h: 1.2, sill: 1 }, { at: -64.5, w: 1.4, h: 1.2, sill: 1 }] });

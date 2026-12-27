@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { rangeLayout, townLayout, SUN } from './layout.js';
 import { meshLayout } from './mesher.js';
 import { buildSky } from './sky.js';
-import { raycastBoxes, V3, clamp } from '../core/math.js';
-import { holeTexture, puffTexture } from './decals.js';
+import { raycastBoxes, boxAt, V3, clamp } from '../core/math.js';
+import { surface } from '../weapons/ballistics.js';
+import { Effects } from './effects.js';
 import { baked, openLight } from './shading.js';
 import { trees, wires, signs, wear } from './scenery.js';
 
@@ -67,7 +68,7 @@ export class World {
     return out.lerp(t, 1 - Math.exp(-7 * dt));
   }
   async show(name, focus) {
-    const z = await this.zone(name); for (const k in this.zones) this.zones[k].group.visible = k === name; this.active = z; z.roof.visible = true; this.focus(focus || z.lay.start); this.holes.count = 0; this.holeN = 0; return z;
+    const z = await this.zone(name); for (const k in this.zones) this.zones[k].group.visible = k === name; this.active = z; z.roof.visible = true; this.focus(focus || z.lay.start); this.fx.clear(); return z;
   }
   // keep the shadow frustum tight around the action
   focus([x, , z], half) {
@@ -76,10 +77,11 @@ export class World {
     const step = h * 2 / this.sun.shadow.mapSize.x, X = V3(0, 1, 0).cross(this.sunDir).normalize(), Y = V3().crossVectors(this.sunDir, X), t = V3(x, 0, z - h * .55), a = t.dot(X), b = t.dot(Y); this.sun.target.position.copy(t).addScaledVector(X, Math.round(a / step) * step - a).addScaledVector(Y, Math.round(b / step) * step - b); this.sun.position.copy(this.sun.target.position).addScaledVector(this.sunDir, 45); this.sun.target.updateMatrixWorld(); this.renderer.shadowMap.needsUpdate = true; this.focusAt = [x, z];
   }
   raycast(o, d, max = 300) {
-    let h = raycastBoxes(this.active.colliders, o, d, max);
-    if (d.y < -1e-5) { const t = o.y / -d.y; if (t > 0 && t < (h ? h.dist : max)) h = { dist: t, normal: [0, 1, 0], box: { m: Math.abs(o.x + d.x * t) < 3.9 && this.active.name === 'town' ? 'asphalt' : 'dirt' } }; }
+    let h = raycastBoxes(this.active.colliders, o, d, max); h = raycastBoxes(this.active.lay.extras, o, d, h ? h.dist : max) || h;
+    if (d.y < -1e-5) for (const f of this.active.lay.floors) { const t = (f.y - o.y) / d.y, x = o.x + d.x * t, z = o.z + d.z * t; if (t > 0 && t < (h ? h.dist : max) && x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1) h = { dist: t, normal: [0, 1, 0], box: { m: f.m } }; }
     return h;
   }
+  inside(p) { return boxAt(this.active.colliders, p); }
   clear(a, b) { const d = V3().subVectors(b, a), l = d.length(); return !raycastBoxes(this.active.colliders, a, d.divideScalar(l), l - .05); }
   // slide a standing person's circle out of walls
   resolve(p, r = .24) {
@@ -90,20 +92,16 @@ export class World {
     }
     return p;
   }
-  #fx() {
-    this.holes = new THREE.InstancedMesh(new THREE.PlaneGeometry(.075, .075), new THREE.MeshStandardMaterial({ map: holeTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, roughness: .9 }), 96); this.holes.frustumCulled = false; this.holes.count = 0; this.holeN = 0; this.scene.add(this.holes);
-    const tex = puffTexture(); this.puffs = []; for (let i = 0; i < 26; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0 })); s.visible = false; this.scene.add(s); this.puffs.push({ s, t: 1, life: 1, v: V3(), size: 1, a: 1 }); } this.puffN = 0;
-  }
-  puff(p, v, color, size, life, alpha = .5) { const q = this.puffs[this.puffN++ % this.puffs.length]; q.s.position.copy(p); q.v.copy(v); q.t = 0; q.life = life; q.size = size; q.a = alpha; q.s.material.color.set(color); q.s.material.rotation = Math.random() * 6; q.s.visible = true; }
-  impact(p, normal, m) {
-    const n = V3(...normal), o = new THREE.Object3D(); o.position.copy(p).addScaledVector(n, .004); o.lookAt(o.position.clone().add(n)); o.rotateZ(Math.random() * 6); const s = m === 'wood' ? .7 : m === 'steel' || m === 'paint' ? .55 : 1; o.scale.setScalar(s * (.8 + Math.random() * .4)); o.updateMatrix();
-    this.holes.setMatrixAt(this.holeN % 96, o.matrix); this.holeN++; this.holes.count = Math.min(96, this.holeN); this.holes.instanceMatrix.needsUpdate = true;
-    const c = { brick: 0xa06a55, wood: 0xa88a62, asphalt: 0x77726a, dirt: 0xb39a72, steel: 0x9a9a9a }[m] || 0xc4bbaa; this.puff(p, n.clone().multiplyScalar(.9), c, .5, .7, .55); this.puff(p, n.clone().multiplyScalar(.35).add(V3(0, .25, 0)), c, .9, 1.3, .3);
-  }
-  // moving: people or targets are in motion. idle: only the trainee's own weapon is, so its shadow can refresh less often
-  update(dt, moving, idle) {
+  #fx() { this.fx = new Effects(this.scene); this.glow = openLight(); }
+  // how bright dust and debris should look at a point: they are unlit, so a dark room has to dim them
+  bright(p) { const l = this.probe(p, this.glow, 9); return Math.min(1, .08 + l.w * .85 + (l.x + l.y + l.z) * .16); }
+  // lit: false for things that shine by themselves, such as a muzzle flash
+  puff(p, v, color, size, life, alpha = .5, lit = true) { this.fx.puff(p, v, color, size, life, alpha, lit ? this.bright(p) : 1); }
+  impact(kind, p, normal, box, d) { const n = V3(...normal), a = p.clone().addScaledVector(n, .12), h = this.raycast(a, V3(0, -1, 0), 30); this.fx.hit(kind, surface(box.m).mark, p, normal, d, box, this.bright(a), h ? a.y - h.dist : 0); }
+  // face: which way the viewer looks, so dust can turn to them. moving: people or targets are in motion. idle: only the trainee's own weapon is, so its shadow can refresh less often
+  update(dt, face, moving, idle) {
     this.time.value = (this.time.value + dt) % 628.3;
-    for (const q of this.puffs) if (q.s.visible) { q.t += dt / q.life; if (q.t >= 1) { q.s.visible = false; continue; } q.s.position.addScaledVector(q.v, dt); q.v.multiplyScalar(Math.exp(-3 * dt)); q.s.scale.setScalar(q.size * (.25 + .9 * Math.sqrt(q.t))); q.s.material.opacity = q.a * (1 - q.t) ** 1.5; }
+    this.fx.update(dt, face);
     this.shadowClock += dt; if (this.shadowClock > (moving ? .04 : idle ? .09 : Infinity)) { this.shadowClock = 0; this.renderer.shadowMap.needsUpdate = true; }
   }
 }
