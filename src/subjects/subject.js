@@ -1,0 +1,84 @@
+import * as THREE from 'three';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { V3, clamp, damp, ease, rayCapsule } from '../core/math.js';
+const Q = () => new THREE.Quaternion(), UP = V3(0, 1, 0);
+export const PEOPLE = { soldier: {}, officer: {}, worker: {}, man_a: {}, man_b: {}, man_c: {}, man_d: {}, woman_a: { f: 1 }, woman_b: { f: 1 }, business_f: { f: 1 } };
+export const PUBLIC = ['worker', 'man_a', 'man_b', 'man_c', 'man_d', 'woman_a', 'woman_b', 'business_f'];
+
+// What someone does decides whether they are a threat. How they look never does: every member of the
+// public can be cast in any behaviour, so trainees cannot learn a "type".
+export const BEHAVIOUR = {
+  bystander: { armed: false }, phone: { armed: false, item: 'phone' }, sudden: { armed: false, item: 'phone', raise: true }, tool: { armed: false, item: 'drill', raise: true }, cower: { armed: false }, hostage: { armed: false },
+  comply: { armed: true }, defy: { armed: true, aims: true }, ambush: { armed: true, aims: true }, colleague: { armed: true, friendly: true },
+};
+
+export class Subject {
+  constructor(id, person, proto, clips, props, scene) {
+    this.id = id; this.person = person; this.root = new THREE.Group(); this.body = clone(proto); this.root.add(this.body); this.scene = scene; scene.add(this.root); this.fem = !!PEOPLE[person].f; this.B = {};
+    this.body.traverse((o) => { if (o.isSkinnedMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } if (/^Bip01/.test(o.name)) this.B[o.name.replace('Bip01_', '')] = o; });
+    this.mix = new THREE.AnimationMixer(this.body); this.act = {}; this.clips = clips; this.props = {}; for (const k of ['rifle', 'pistol', 'phone', 'drill']) { const p = props[k].clone(); p.visible = false; scene.add(p); this.props[k] = p; } this.#fingers(); this.reset();
+  }
+  reset() { Object.assign(this, { active: false, state: 'off', t: 0, aim: 0, raise: 0, hands: 0, low: 0, down: 0, armed: false, threat: false, resolved: false, outcome: null, wait: 0, shots: 0, nextShot: 0, commanded: false, speed: 0, fade: 0, hitsTaken: 0, item: null, alert: false, t2: 0, cT: 0, onset: 0, kickT: 0, losT: 0, los: false, passed: false, spot: null }); this.root.visible = false; for (const p of Object.values(this.props)) { p.visible = false; } this.loose = null; }
+  #fingers() { const w = (n) => this.B[n].getWorldPosition(V3()); this.body.updateMatrixWorld(true); this.curl = []; for (const S of ['L', 'R']) { const f = w(`${S}_Finger2`).sub(w(`${S}_Hand`)).normalize(), u = w(`${S}_Finger1`).sub(w(`${S}_Finger4`)).normalize(), palm = V3().crossVectors(f, u).multiplyScalar(S === 'R' ? -1 : 1), ax = V3().crossVectors(f, palm).normalize();
+    for (let i = 1; i <= 4; i++) for (const j of ['', '1', '2']) { const b = this.B[`${S}_Finger${i}${j}`]; if (b) this.curl.push({ b, S, q: b.quaternion.clone(), ax: ax.clone().applyQuaternion(b.getWorldQuaternion(Q()).invert()), k: i === 1 && S === 'R' ? .5 : 1 }); } } }
+  clip(name, fade = .3, rate = 1) { const n = this.fem && this.clips['f_' + name] ? 'f_' + name : name; if (this.playing === n) return; const a = (this.act[n] ||= this.mix.clipAction(this.clips[n])); a.reset().setEffectiveTimeScale(rate).play(); a.time = Math.random() * a.getClip().duration; if (this.playing) a.crossFadeFrom(this.act[this.playing], fade, false); this.playing = n; }
+  spawn(o) { // {behaviour, weapon, from:[x,z], to:[x,z], y, face, run, delay:{raise, fire}, accuracy}
+    this.reset(); this.active = true; this.o = o; this.kind = o.behaviour; const b = BEHAVIOUR[o.behaviour]; this.armed = b.armed; this.friendly = !!b.friendly; this.item = b.armed ? o.weapon || 'pistol' : b.item || null; if (this.item) this.props[this.item].visible = true; this.y = o.y || 0;
+    const s = o.from || o.to; this.root.position.set(s[0], this.y, s[1]); this.root.rotation.set(0, 0, 0); this.body.rotation.set(0, 0, 0); this.body.position.set(0, 0, 0); this.root.visible = true; this.to = V3(o.to[0], this.y, o.to[1]); this.state = o.from ? 'enter' : 'hold'; this.yaw = o.face ? Math.atan2(o.face[0] - s[0], o.face[1] - s[1]) : 0; this.root.rotation.y = this.yaw; this.playing && this.act[this.playing]?.stop(); this.playing = null; this.clip(o.from ? (o.run ? 'run' : 'walk') : this.#idle(), 0); this.mix.update(0); this.delay = { raise: 1.1, fire: 1.2, ...o.delay }; this.low = this.armed ? 1 : 0;
+  }
+  #idle() { return { phone: 'phone_text', cower: 'crouch', hostage: 'crouch', bystander: this.o.pose || 'idle', sudden: 'idle', tool: 'idle', ambush: 'angry', defy: 'angry', comply: 'nervous', colleague: 'look' }[this.kind] || 'idle'; }
+  say(text) { this.onSay?.(this, text); }
+  // the trainee issued a verbal command
+  command() { if (!this.active || this.down || this.state !== 'hold' || this.commanded) return; this.commanded = true; this.cT = .5 + Math.random() * .5; }
+  drop() { if (!this.item) return; this.loose = { p: this.props[this.item], v: V3((Math.random() - .5) * .6, .4, (Math.random() - .5) * .6) }; this.item = null; this.armed = false; }
+  hit(zone) { if (this.down) return; this.hitsTaken++; if (zone === 'limb' && this.hitsTaken < 2) { this.aim *= .2; this.t2 = 0; return 'wounded'; } this.down = .001; this.threat = false; this.state = 'down'; this.fallYaw = (Math.random() - .5) * 1.2; this.drop(); return 'down'; }
+  get lethal() { return this.active && !this.down && this.armed && !this.friendly && this.threat; }
+  head(o = V3()) { return this.B.Head.getWorldPosition(o); }
+  // swept capsules on the live skeleton
+  raycast(o, d) {
+    if (!this.active || !this.root.visible || this.down > .6) return null; const w = (n) => this.B[n].getWorldPosition(V3()); const c = this.root.position, dx = c.x - o.x, dz = c.z - o.z, along = dx * d.x + dz * d.z; if (along < 0 && Math.hypot(dx, dz) > 1.5) return null; if (Math.abs(dx * d.z - dz * d.x) > 1.6 * Math.hypot(d.x, d.z) + .1) return null;
+    let best = null; const t = (zone, a, b, r) => { const s = rayCapsule(o, d, a, b, r); if (s >= 0 && (!best || s < best.dist)) best = { dist: s, zone, subject: this }; };
+    const h = w('Head'), top = h.clone().add(V3(0, .13, 0)); t('head', h, top, .105); t('chest', w('Spine1'), w('Neck'), .175); t('body', w('Pelvis'), w('Spine1'), .165);
+    for (const s of ['L', 'R']) { t('limb', w(`${s}_UpperArm`), w(`${s}_Forearm`), .06); t('limb', w(`${s}_Forearm`), w(`${s}_Hand`), .05); t('limb', w(`${s}_Thigh`), w(`${s}_Calf`), .085); t('limb', w(`${s}_Calf`), w(`${s}_Foot`), .065); } return best;
+  }
+  update(dt, env) { // env: {eye:Vector3, sees(subject)->bool, fire(subject, origin, dir), event(type, data)}
+    if (!this.active) return; this.t += dt; const R = this.root, eye = env.eye; let face = null;
+    if (this.state === 'enter' || this.state === 'leave') { const goal = this.state === 'enter' ? this.to : this.exit, d = V3().subVectors(goal, R.position).setY(0), L = d.length(), sp = this.o.run && this.state === 'enter' ? 2.9 : 1.02, st = Math.min(L, sp * dt); if (L > .06) { d.divideScalar(L); R.position.addScaledVector(d, st); face = Math.atan2(d.x, d.z); }
+      else if (this.state === 'enter') { this.state = 'hold'; this.t = 0; this.clip(this.#idle(), .3); env.event('present', { id: this.id }); } else { this.reset(); return; } }
+    else if (this.state === 'hold') {
+      face = this.o.face && !this.alert ? Math.atan2(this.o.face[0] - R.position.x, this.o.face[1] - R.position.z) : Math.atan2(eye.x - R.position.x, eye.z - R.position.z); const b = BEHAVIOUR[this.kind];
+      const sees = env.sees(this); if (sees && !this.alert) { this.alert = true; this.t = 0; this.t2 = 0; env.event('seen', { id: this.id }); } if (this.alert) this.t2 = (this.t2 || 0) + (sees ? dt : dt * .25);
+      if (this.commanded && this.cT > 0) { this.cT -= dt; if (this.cT <= 0) { if (this.armed && !this.friendly && this.kind === 'comply') { this.state = 'yield'; this.drop(); this.clip('nervous'); this.threat = false; this.say('Okay! Okay! Don\'t shoot!'); env.event('yield', { id: this.id }); } else if (!this.armed && !b.friendly) { this.hands = Math.max(this.hands, .01); this.item && this.drop(); if (this.kind !== 'cower' && this.kind !== 'hostage') this.clip('nervous'); this.state = 'yield'; env.event('bystander-safe', { id: this.id }); } else if (b.friendly) this.say('Friendly! Friendly!'); } }
+      if (this.state === 'hold') {
+        const go = this.alert && (b.aims || (this.kind === 'comply' && !this.commanded && this.o.escalates)) && this.t2 > (this.kind === 'comply' ? this.delay.raise + 3.2 : this.delay.raise);
+        if (go) { if (!this.threat && this.aim > .35) { this.threat = true; this.onset = env.now; env.event('threat', { id: this.id }); } this.aim = Math.min(1, this.aim + dt * 2.6); if (this.aim >= 1 && sees) { this.nextShot -= dt; if (!this.shots && this.nextShot <= -this.delay.fire + .01 || this.shots && this.nextShot <= 0) { this.shots++; this.nextShot = .55 + Math.random() * .5; this.kickT = .08; const p = this.props[this.item], m = p.localToWorld(V3(0, this.item === 'rifle' ? .098 : .06, this.item === 'rifle' ? -.63 : -.13)); env.fire(this, m, V3().subVectors(eye, m).normalize()); } } }
+        if (b.raise && this.alert && this.t2 > this.delay.raise) this.raise = Math.min(1, this.raise + dt * 3.4);
+      }
+    } else if (this.state === 'yield') { face = Math.atan2(eye.x - R.position.x, eye.z - R.position.z); this.hands = Math.min(1, this.hands + dt * 2.4); this.low = damp(this.low, 0, 8, dt); this.aim = damp(this.aim, 0, 8, dt); }
+    if (this.down) this.#fall(dt, env); else if (face !== null) { let d = face - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); this.yaw += clamp(d, -dt * 5.5, dt * 5.5); R.rotation.y = this.yaw; }
+    this.kickT = Math.max(0, (this.kickT || 0) - dt); this.mix.update(dt); R.updateMatrixWorld(true); this.#arms(eye); this.#loose(dt);
+  }
+  leave() { if (!this.active || this.down || !this.o.from) { return false; } this.exit = V3(this.o.from[0], this.y, this.o.from[1]); this.state = 'leave'; this.threat = false; this.clip('walk'); return true; }
+  #fall(dt, env) { const was = this.down; this.down += dt; const t = this.down, k = ease(t / .42), f = clamp((t - .16) / .62, 0, 1), a = f * f * (1.55 - .0); if (was < .02) this.clip('crouch', .4, .1); if (t > .38 && this.playing !== 'idle' && this.playing !== 'f_idle') this.clip('idle', .42, .06);
+    this.body.rotation.x = -Math.min(1.52, a); this.body.position.y = .13 * f + .0 * k; this.body.position.z = -.25 * k; if (was < .75 && t >= .75) env.event('fell', { id: this.id }); if (t > 7) { this.reset(); } }
+  #loose(dt) { const l = this.loose; if (!l) return; l.v.y -= 9.8 * dt; l.p.position.addScaledVector(l.v, dt); const g = this.y + .03; if (l.p.position.y < g) { l.p.position.y = g; l.v.set(0, 0, 0); l.p.rotation.set(0, l.p.rotation.y, Math.PI / 2); this.loose = null; } }
+  #arms(eye) {
+    const B = this.B, w = (n) => B[n].getWorldPosition(V3()); const up = Math.max(this.aim, this.raise), any = Math.max(this.low, up, this.hands); const it = this.item;
+    if (this.down) return; const chest = w('Spine2'), to = V3().subVectors(eye, chest); const f = V3(Math.sin(this.yaw), 0, Math.cos(this.yaw)), r = V3(-f.z, 0, f.x); // r: subject's own right
+    if (it === 'phone' && !this.raise && !this.hands) { this.#carry('phone', w('R_Hand'), w('R_Finger2'), eye); return; }
+    if (any < .01) { if (it) this.#carry(it, w('R_Hand'), w('R_Finger2'), eye); return; }
+    if (this.hands > 0) { const k = ease(this.hands), hd = w('Head'); for (const [S, s] of [['R', 1], ['L', -1]]) { const T = hd.clone().addScaledVector(r, s * .30).addScaledVector(f, .10).add(V3(0, .10, 0)); this.#ik(S, T, chest.clone().addScaledVector(r, s * 1.2).add(V3(0, -.7, 0)), k); this.#orient(S, V3(0, 1, 0).addScaledVector(r, s * .12), r.clone().multiplyScalar(-s), k); } return; }
+    const e = ease(up), long = it === 'rifle', sh = w('R_UpperArm'), aimDir = V3().subVectors(eye, sh).normalize(), lowDir = f.clone().multiplyScalar(.55).add(V3(0, -.84, 0)).addScaledVector(r, -.18).normalize(), dir = lowDir.clone().lerp(aimDir, e).normalize(); if (this.kickT > 0) dir.y += this.kickT * 1.2;
+    const pLow = chest.clone().addScaledVector(f, .27).addScaledVector(r, .06).add(V3(0, -.26, 0)), pUp = it === 'phone' ? w('Head').addScaledVector(aimDir, .40).add(V3(0, -.05, 0)) : long ? sh.clone().addScaledVector(aimDir, .27).addScaledVector(r, -.05).add(V3(0, -.05, 0)) : sh.clone().addScaledVector(aimDir, .50).addScaledVector(r, -.15).add(V3(0, .05, 0)), P = pLow.lerp(pUp, e), k = this.low ? 1 : e;
+    const gr = V3().crossVectors(dir, UP).normalize(), gu = V3().crossVectors(gr, dir), prop = it && this.props[it]; if (prop) { const m = new THREE.Matrix4().makeBasis(gr, gu, dir.clone().negate()); prop.position.copy(P); prop.quaternion.setFromRotationMatrix(m); if (it === 'phone') prop.rotateY(Math.PI); prop.updateMatrixWorld(true); }
+    const back = .085; this.#ik('R', P.clone().addScaledVector(dir, -back).addScaledVector(gr, .03).addScaledVector(gu, -.02), chest.clone().addScaledVector(r, .9).add(V3(0, -.8, 0)), k); this.#orient('R', dir, gu, k);
+    const fore = long ? P.clone().addScaledVector(dir, .23).addScaledVector(gu, .035).addScaledVector(gr, -.035) : P.clone().addScaledVector(dir, -.075).addScaledVector(gr, -.045).addScaledVector(gu, -.035); if (it !== 'drill') { this.#ik('L', fore, chest.clone().addScaledVector(r, -.8).add(V3(0, -.9, 0)), k); this.#orient('L', dir, long ? gu.clone().multiplyScalar(.3).addScaledVector(gr, -.9) : gu, k); }
+    for (const c of this.curl) if (it && it !== 'phone' && !(it === 'drill' && c.S === 'L')) c.b.quaternion.copy(c.q).multiply(Q().setFromAxisAngle(c.ax, .95 * c.k));
+  }
+  #carry(it, h, f2, eye) { const p = this.props[it], d = V3().subVectors(f2, h).normalize(); p.position.copy(h).addScaledVector(d, .11); const hd = this.head(); p.lookAt(it === 'phone' ? hd : p.position.clone().add(d)); }
+  #turn(b, dq, k) { const pw = b.parent.getWorldQuaternion(Q()), cur = b.getWorldQuaternion(Q()), want = dq.multiply(cur); b.quaternion.slerp(pw.invert().multiply(want), k); b.updateWorldMatrix(false, true); }
+  #ik(S, T, pole, k) { const a = this.B[`${S}_UpperArm`], b = this.B[`${S}_Forearm`], c = this.B[`${S}_Hand`], A = a.getWorldPosition(V3()), Bp = b.getWorldPosition(V3()), C = c.getWorldPosition(V3()), l1 = A.distanceTo(Bp), l2 = Bp.distanceTo(C), d = V3().subVectors(T, A), L = clamp(d.length(), Math.abs(l1 - l2) + .01, (l1 + l2) * .995); d.normalize(); const x = (l1 * l1 - l2 * l2 + L * L) / (2 * L), y = Math.sqrt(Math.max(0, l1 * l1 - x * x)), pd = V3().subVectors(pole, A); pd.addScaledVector(d, -pd.dot(d)).normalize(); const E = A.clone().addScaledVector(d, x).addScaledVector(pd, y), end = A.clone().addScaledVector(d, L);
+    this.#turn(a, Q().setFromUnitVectors(Bp.sub(A).normalize(), E.clone().sub(A).normalize()), k); const b2 = b.getWorldPosition(V3()), c2 = c.getWorldPosition(V3()); this.#turn(b, Q().setFromUnitVectors(c2.sub(b2).normalize(), end.sub(b2).normalize()), k); }
+  // point the fingers along `dir` with the index finger edge toward `edge`
+  #orient(S, dir, edge, k) { const w = (n) => this.B[n].getWorldPosition(V3()), M = (f, u) => { f = f.clone().normalize(); u = u.clone(); u.addScaledVector(f, -u.dot(f)).normalize(); return Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(f, u, V3().crossVectors(f, u))); }; const cur = M(w(`${S}_Finger2`).sub(w(`${S}_Hand`)), w(`${S}_Finger1`).sub(w(`${S}_Finger4`))), want = M(dir, edge); this.#turn(this.B[`${S}_Hand`], want.multiply(cur.invert()), k); }
+}

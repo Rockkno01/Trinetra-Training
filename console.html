@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Trinetra instructor console</title>
+</head>
+<body>
+<form id="gate"><h1>Instructor console</h1><label for="pin">PIN shown by the field server</label><div><input id="pin" inputmode="numeric" autocomplete="off" required><button>Open console</button></div><p id="msg" role="status"></p></form>
+<div id="app" hidden>
+  <header><h1>Trinetra</h1><p id="count" role="status"></p>
+    <form id="run"><label>Drill<select id="drill"><option value="street">Street judgement</option><option value="compound">Compound clearance</option><option value="range">Range qualification</option></select></label><label>Level<select id="level"><option value="0">Recruit</option><option value="1">Trained</option><option value="2">Expert</option></select></label><label>Rules<select id="roe"><option value="police">Police</option><option value="defence">Defence</option></select></label><button id="start">Start for all</button><button type="button" id="stop">Cease fire</button></form>
+    <form id="talk"><label>Message to headsets<input id="text" maxlength="80"></label><button>Send</button></form></header>
+  <main><p id="ill" role="alert"></p><section id="live" aria-label="Live trainees"></section>
+  <section id="log"><div class="bar"><h2>Results</h2><button type="button" id="csv">Download CSV</button></div><div class="scroll"><table><thead><tr><th>Trainee<th>Drill<th class="n">Score<th>Grade<th class="n">Correct<th class="n">Reaction<th class="n">Hits<th class="n">Muzzle<th>First note</thead><tbody id="rows"></tbody></table></div><p id="saved"></p><p id="none">No results yet. They appear here as each trainee finishes.</p></section>
+  <section id="ground" aria-labelledby="gh"><h2 id="gh">Ground plan</h2>
+    <form id="land"><label>Length, m<input name="length" type="number" min="2" max="500" step="1"></label><label>Width, m<input name="width" type="number" min="2" max="500" step="1"></label><label>Bay, m<input name="bay" type="number" min="2" max="10" step="0.5"></label><label>Gap, m<input name="gap" type="number" min="1" max="10" step="0.5"></label><label>Minutes each, with changeover<input name="minutes" type="number" min="3" max="30" step="1"></label><label>Hours a day<input name="hours" type="number" min="1" max="16" step="1"></label></form>
+    <div class="plan"><canvas id="map" role="img"></canvas><div><p id="fit"></p><p class="care">Use a hall, tent or shade net. Meta warns that under a minute of direct sun can permanently damage the lenses, and advises against outdoor use.</p></div></div></section></main>
+</div>
+<script type="module" src="/src/console.js"></script>
+</body>
+</html>

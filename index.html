@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trinetra Training</title>
+<meta name="description" content="Judgement and marksmanship training in VR for police and defence.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%2313160f'/><path d='M16 4c5 5 7 8 7 12s-2 7-7 12c-5-5-7-8-7-12s2-7 7-12z' fill='%23ff9b2f'/><circle cx='16' cy='16' r='3.4' fill='%2313160f'/></svg>">
+</head>
+<body>
+<canvas id="view"></canvas>
+<main id="home">
+  <h1>Trinetra</h1>
+  <p>Train the decision, not just the trigger. Range, street and compound drills for Meta Quest 3, with every shot reviewed afterwards.</p>
+  <div class="go"><button id="vr" disabled>Enter VR</button><button id="desk" disabled>Play on this computer</button></div>
+  <div><p id="status" role="status">Loading</p><p id="note"></p></div>
+</main>
+<div id="hud"><div id="cross"></div><div id="ammo"></div><div id="progress"></div><div id="caption" role="log" aria-live="polite"></div></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
