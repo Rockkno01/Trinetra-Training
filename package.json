@@ -11,6 +11,8 @@
     "dev": "vite",
     "build": "vite build",
     "field": "npm run build && node server/index.js",
+    "usb": "npm run build && node tools/usb.mjs",
+    "test:load": "node tools/load-test.mjs",
     "test": "node --test tests/unit/*.test.js",
     "test:e2e": "node tests/e2e/run.js",
     "bake": "node tools/bake-ao.mjs"

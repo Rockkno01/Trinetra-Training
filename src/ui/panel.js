@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { VERDICT } from '../core/scoring.js';
+import { VERDICT } from '../core/scoring.js'; import { BRIEFING, RULES } from '../core/safety.js';
 export const C = { ink: '#13160f', ink2: '#1e2318', line: '#3c4431', bone: '#efe8d6', dim: '#a7a48f', saffron: '#ff9b2f', red: '#f0533a', teal: '#6ad0b0' };
 const F = '"Barlow Condensed","Arial Narrow",sans-serif', W = 1400, H = 860;
 export const DRILLS = { range: ['Range qualification', 'Twenty timed targets, 10 to 100 m'], street: ['Street judgement', 'Twelve encounters. Who is a threat?'], compound: ['Compound clearance', 'Move room to room. Protect the hostages'] };
@@ -20,12 +20,26 @@ export class Panel {
   point(o, d, click) { if (!this.visible) return false; this.ray.set(o, d); const h = this.ray.intersectObject(this.face)[0]; this.dot.visible = !!h; let n = -1; if (h) { const x = h.uv.x * W, y = (1 - h.uv.y) * H; n = this.btn.findIndex((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h); this.dot.position.copy(this.mesh.worldToLocal(h.point.clone())).z += .004; } if (n !== this.hover) { this.hover = n; this.paint(); if (n >= 0) this.onHover?.(); } if (click && n >= 0) { const a = this.btn[n].act; this.onClick?.(); a(); } return !!h; }
 }
 
+// shown in the headset before anyone trains, when a break is due, or after someone reports feeling unwell
+export function safetyScreen(app, kind) {
+  return (p) => {
+    const title = { brief: 'Before you start', rest: 'Time for a break', unwell: 'Take the headset off' }[kind]; p.text(title, 60, 120, 84, C.bone, 700); if (app.net.bay) p.text(`Bay ${app.net.bay}`, 1340, 112, 64, C.saffron, 700, 'right');
+    if (kind === 'brief') {
+      BRIEFING.forEach((t, i) => { const y = 214 + i * 74; p.text(String(i + 1), 60, y, 48, C.saffron, 700); p.text(t, 112, y, 44, C.bone); });
+      const a = app.area(), small = a && Math.min(...a) < RULES.minArea; p.text(a ? `Your floor is ${a[0].toFixed(1)} by ${a[1].toFixed(1)} m.${small ? ' Stand still and move with the left stick.' : ''}` : 'No boundary found. Draw one, or stand still and use the left stick.', 60, 616, 38, a && !small ? C.teal : C.saffron);
+      p.text(app.next ? 'Your instructor is waiting to start.' : 'Stop any time with Y on the left controller.', 60, 668, 36, C.dim);
+    } else if (kind === 'rest') { p.wrap(`You have worn the headset for ${Math.round(app.safety.worn / 60)} minutes. Take it off and rest your eyes for ten minutes.`, 60, 230, 1200, 48, C.bone); p.wrap('Leave the headset off and this clears by itself.', 60, 400, 1200, 40, C.dim); }
+    else { p.wrap('Sit down and look at something still. Do not drive or handle a weapon until you feel normal.', 60, 230, 1200, 48, C.bone); p.wrap(app.net.up ? 'Your instructor has been told and will clear you to train.' : 'Tell someone near you.', 60, 400, 1200, 40, C.saffron); if (app.net.up) return; }
+    p.button(60, 724, 620, 96, () => app.passGate(), (a) => p.text({ brief: 'I have checked all five', rest: 'I have had my break', unwell: 'I feel normal again' }[kind], 370, 787, 46, a, 600, 'center'));
+    if (kind === 'brief') p.button(960, 724, 380, 96, () => app.unwell(), (a) => p.text('I feel unwell', 1150, 787, 42, a, 600, 'center'));
+  };
+}
 export function menuScreen(app) {
   return (p) => {
-    const s = app.settings; p.text('TRINETRA', 60, 112, 92, C.bone, 700); p.text('Judgement before marksmanship', 62, 156, 32, C.dim);
+    const s = app.settings; p.text('TRINETRA', 60, 112, 92, C.bone, 700); p.text('Judgement before marksmanship', 62, 156, 32, C.dim); if (app.net.bay) p.text(`Bay ${app.net.bay}`, 820, 108, 60, C.saffron, 700, 'right');
     Object.entries(DRILLS).forEach(([k, [t, d]], i) => { const y = 204 + i * 152; p.button(60, y, 760, 134, () => app.startDrill(k), (a, b) => { p.text(t, 92, y + 62, 50, a, 700); p.text(d, 92, y + 102, 30, b); const last = app.best[k]; if (last) { p.text(String(last.score), 788, y + 66, 50, a, 700, 'right'); p.text('best', 788, y + 102, 26, b, 500, 'right'); } }); });
-    const opt = (i, label, val, act) => { const y = 72 + i * 98; p.button(880, y, 460, 82, act, (a, b) => { p.text(label, 904, y + 52, 32, b); p.text(val, 1316, y + 53, 36, a, 600, 'right'); }); };
-    opt(0, 'Level', ['Recruit', 'Trained', 'Expert'][s.level], () => app.set('level', (s.level + 1) % 3)); opt(1, 'Rules', s.roe === 'police' ? 'Police' : 'Defence', () => app.set('roe', s.roe === 'police' ? 'defence' : 'police')); opt(2, 'Voice command', s.voice ? 'Shout' : 'Button', () => app.toggleVoice()); opt(3, 'Movement', s.move === 'walk' ? 'Walk only' : 'Stick + walk', () => app.set('move', s.move === 'walk' ? 'stick' : 'walk')); opt(4, 'Gun hand', s.hand === 'right' ? 'Right' : 'Left', () => app.set('hand', s.hand === 'right' ? 'left' : 'right')); opt(5, 'Grip angle', `${s.pitch}°`, () => app.set('pitch', s.pitch <= -40 ? 10 : s.pitch - 10)); opt(6, 'Trainee', app.net.name, () => app.renameTrainee());
+    const opt = (i, label, val, act) => { const y = 60 + i * 82; p.button(880, y, 460, 70, act, (a, b) => { p.text(label, 904, y + 46, 32, b); p.text(val, 1316, y + 47, 36, a, 600, 'right'); }); };
+    opt(0, 'Level', ['Recruit', 'Trained', 'Expert'][s.level], () => app.set('level', (s.level + 1) % 3)); opt(1, 'Rules', s.roe === 'police' ? 'Police' : 'Defence', () => app.set('roe', s.roe === 'police' ? 'defence' : 'police')); opt(2, 'Voice command', s.voice ? 'Shout' : 'Button', () => app.toggleVoice()); opt(3, 'Movement', s.move === 'walk' ? 'Walk only' : 'Stick + walk', () => app.set('move', s.move === 'walk' ? 'stick' : 'walk')); opt(4, 'Gun hand', s.hand === 'right' ? 'Right' : 'Left', () => app.set('hand', s.hand === 'right' ? 'left' : 'right')); opt(5, 'Grip angle', `${s.pitch}°`, () => app.set('pitch', s.pitch <= -40 ? 10 : s.pitch - 10)); opt(6, 'Trainee', app.net.name, () => app.renameTrainee()); if (app.input.xr) opt(7, 'I feel unwell', 'Stop', () => app.unwell());
     p.text(s.roe === 'police' ? 'Police rules: fire only when a weapon is raised. Challenge anyone armed.' : 'Defence rules: armed hostiles may be engaged once identified.', 60, 716, 32, C.saffron, 500); p.text(app.input.xr ? 'Trigger: fire     Left grip: two-hand hold     Left trigger: challenge     A: reload     Stick click: change weapon' : 'Mouse: aim and fire     Right button: sights     Space: challenge     R: reload     F: change weapon     C: crouch', 60, 766, 28, C.dim, 500, 'left', 1280); p.text(app.input.xr ? 'Physical reload: B drops the magazine, take a fresh one from your belt with the left grip, seat it.' : 'W A S D: move     Q: menu     Esc: release the mouse', 60, 806, 28, C.dim);
   };
 }
@@ -36,7 +50,7 @@ export function resultScreen(app, r) {
     m.forEach(([k, v], i) => { const y = 82 + i * 52; p.text(k, 460, y, 34, C.dim); p.text(v, 900, y, 38, C.bone, 600, 'right'); p.g.fillStyle = C.line; p.g.fillRect(460, y + 14, 440, 1); });
     let y = 408; for (const n of r.notes) y = p.wrap(n, 60, y, 840, 36, C.bone, 1.16) + 8;
     if (r.drill !== 'range') { p.text('Decisions', 960, 84, 40, C.dim); r.subjects.filter((s) => s.verdict !== 'unseen').slice(0, 12).forEach((s, i) => { const ok = ['justified', 'protected', 'deescalated'].includes(s.verdict); p.g.fillStyle = ok ? C.teal : C.red; p.g.fillRect(960, 116 + i * 44, 10, 28); p.text(VERDICT[s.verdict], 986, 140 + i * 44, 32, ok ? C.bone : C.red, 500); if (s.reaction !== null) p.text(s.reaction.toFixed(2) + ' s', 1340, 140 + i * 44, 30, C.dim, 500, 'right'); }); }
-    const b = (x, w, t, act) => p.button(x, 730, w, 84, act, (a) => p.text(t, x + w / 2, 786, 40, a, 600, 'center')); b(60, 300, 'Run again', () => app.startDrill(r.drill)); b(380, 300, app.replay?.paused ? 'Play replay' : 'Pause replay', () => { app.replay.paused = !app.replay.paused; p.paint(); }); b(1040, 300, 'Menu', () => app.toLobby()); p.text(app.input.xr ? 'Right stick: scrub' : 'Arrow keys: scrub', 710, 784, 30, C.dim);
+    const b = (x, w, t, act) => p.button(x, 730, w, 84, act, (a) => p.text(t, x + w / 2, 786, 40, a, 600, 'center')); b(60, 300, 'Run again', () => app.startDrill(r.drill)); b(380, 300, app.replay?.paused ? 'Play replay' : 'Pause replay', () => { app.replay.paused = !app.replay.paused; p.paint(); }); b(1040, 300, 'Menu', () => app.toLobby()); if (app.input.xr) p.button(960, 654, 380, 62, () => app.unwell(), (a) => p.text('I feel unwell', 1150, 697, 36, a, 600, 'center')); p.text(app.input.xr ? 'Right stick: scrub' : 'Arrow keys: scrub', 710, 784, 30, C.dim);
   };
 }
 
