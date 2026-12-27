@@ -99,6 +99,7 @@ export class World {
   puff(p, v, color, size, life, alpha = .5, lit = true) { this.fx.puff(p, v, color, size, life, alpha, lit ? this.bright(p) : 1); }
   impact(kind, p, normal, box, d) { const n = V3(...normal), a = p.clone().addScaledVector(n, .12), h = this.raycast(a, V3(0, -1, 0), 30); this.fx.hit(kind, surface(box.m).mark, p, normal, d, box, this.bright(a), h ? a.y - h.dist : 0); }
   debris(p, n, d, color, kind) { const h = this.raycast(p, V3(0, -1, 0), 30); this.fx.burst(p, n, d, color, kind, this.bright(p), h ? p.y - h.dist : 0); }
+  cloth(p, n, color, out) { const h = this.raycast(p, V3(0, -1, 0), 30); this.fx.cloth(p, n, color, this.bright(p), h ? p.y - h.dist : 0, out); }
   // face: which way the viewer looks, so dust can turn to them. moving: people or targets are in motion. idle: only the trainee's own weapon is, so its shadow can refresh less often
   update(dt, face, moving, idle) {
     this.time.value = (this.time.value + dt) % 628.3;

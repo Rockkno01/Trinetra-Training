@@ -66,7 +66,19 @@ Rounds take time to arrive, slow down and drop. Concrete, brick, plaster and ear
 
 ## Physics
 
-Casings, magazines and dropped weapons tumble and settle on whatever is under them. Tins, bottles, boxes and fruit fall over, roll or break when hit, and go back to their places for each run. People fall according to where and from which side they were hit, and never into a wall. There is no blood. The physics is our own small module, `src/core/physics.js`. Loose things are listed with `z.prop` in `src/world/layout.js`.
+Casings, magazines and dropped weapons tumble and settle on whatever is under them. Tins, bottles, boxes and fruit fall over, roll or break when hit, and go back to their places for each run. People go down as jointed bodies (`src/subjects/ragdoll.js`): how they fall depends on where and from which side they were hit, and they come to rest on the real floor and against real walls. A hit knocks dust and threads out of the clothing and leaves a hole. There is no blood. The physics is our own small module, `src/core/physics.js`. Loose things are listed with `z.prop` in `src/world/layout.js`.
+
+## Recoil
+
+Each shot makes the weapon jump, and leaves the muzzle a little higher than before. The hold brings it down again, so long bursts climb unless the trainee pulls down, fires fewer rounds or holds the weapon better:
+
+| Hold | Carbine | Sidearm |
+| --- | --- | --- |
+| Worst | One hand | One hand |
+| Better | Both hands, or the stock in the shoulder | Both hands |
+| Best | Both hands and the stock in the shoulder | Both hands, arms out |
+
+Crouching helps too. On a computer, the right mouse button gives the best hold and moving the mouse down takes the climb off. **Recoil** in the menu sets it to Light, Normal or Strong. The values are in `src/weapons/recoil.js`; they are tuned for training, not measured.
 
 ## Reloading
 

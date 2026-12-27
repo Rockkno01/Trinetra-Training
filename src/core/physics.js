@@ -57,6 +57,8 @@ export class Physics {
       if (b.calm > .35 || stuck || b.x.y < -20) { b.asleep = true; b.v.set(0, 0, 0); b.w.set(0, 0, 0); }
     }
   }
+  // what a body is touching now: a list of {n: direction out, pen: depth}
+  touching(b) { return this.#contacts(b); }
   #near(b) {
     if (b.near && b.at.distanceToSquared(b.x) < REACH * REACH) return b.near; const r = b.reach + REACH, { x, y, z } = b.x; b.at.copy(b.x);
     return (b.near = this.boxes.filter((q) => q.min[0] < x + r && q.max[0] > x - r && q.min[1] < y + r && q.max[1] > y - r && q.min[2] < z + r && q.max[2] > z - r));

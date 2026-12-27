@@ -44,6 +44,12 @@ export class Effects {
     const base = COL.set(color).multiplyScalar(light).clone(); this.puff(p, n.clone().multiplyScalar(.5), color, wet ? .3 : .22, .5, wet ? .5 : .25, light); for (let i = 0; i < sparks; i++) this.spark(p, V3(J(), J(), J()).multiplyScalar(6).addScaledVector(n, 2), floor);
     for (let i = 0; i < chips; i++) this.#next(this.chips, breaks ? V3(J() * .05, J() * .2, J() * .05).add(p) : p, V3(J(), J(), J()).multiplyScalar(breaks ? 3.4 : 2.6).addScaledVector(i % 3 ? d : n, 1 + R() * 2).add(V3(0, .9, 0)), COL.copy(base).multiplyScalar(.7 + R() * .6), 2 + R() * 2, (breaks ? .016 : .009) * (.5 + R()), { floor, long: breaks ? 1.8 : 1, r: V3(R() * 6, R() * 6, R() * 6), w: V3(J(), J(), J()).multiplyScalar(40) });
   }
+  // a round through clothing: a quick burst of dust and lint, and a few threads. out: where it leaves
+  cloth(p, n, color, light, floor, out) {
+    light = Math.max(light, .6); const c = COL.set(color), isPale = c.r * .3 + c.g * .59 + c.b * .11 > .3, tone = c.clone().lerp(new THREE.Color(isPale ? 0x4a4136 : 0xe2dccf), isPale ? .7 : .8).getHex(), base = COL.set(color).multiplyScalar(light).clone(), k = out ? 1.25 : 1; // dark dust off pale clothes, pale dust off dark ones
+    for (let i = 0; i < 4; i++) this.puff(V3().copy(p).addScaledVector(n, .02 + i * .045), n.clone().multiplyScalar(1.2 + i * 1.3).add(V3(J() * .7, J() * .7 + .1, J() * .7)), tone, (.32 + i * .07) * k, .4 + i * .08, 1, light * 1.3); this.puff(V3().copy(p).addScaledVector(n, .06), n.clone().multiplyScalar(.9).add(V3(0, .15, 0)), tone, .66 * k, .85, .6, light * 1.2);
+    for (let i = 0; i < 6; i++) this.#next(this.chips, p, V3(J(), J(), J()).multiplyScalar(1.8).addScaledVector(n, .8 + R() * 1.8).add(V3(0, .4, 0)), COL.copy(base).multiplyScalar(.7 + R() * .8), 1 + R(), .0045 * (.6 + R()), { floor, long: 2.6, r: V3(R() * 6, R() * 6, R() * 6), w: V3(J(), J(), J()).multiplyScalar(30) });
+  }
   spark(p, v, floor = 0) { this.#next(this.sparks, p, v, COL.setRGB(1, .62 + R() * .25, .25 + R() * .2), .12 + R() * .3, .0022, { floor }); }
   update(dt, face) {
     this.#run(this.puffs, dt, (q, i, u) => { q.v.multiplyScalar(Math.exp(-3 * dt)); O.position.copy(q.p); O.quaternion.copy(face); O.rotateZ(q.roll + u * .5); O.scale.setScalar(q.size * (.25 + .9 * Math.sqrt(u))); this.fade.setX(i, q.a * (1 - u) ** 1.5); this.fade.needsUpdate = true; });

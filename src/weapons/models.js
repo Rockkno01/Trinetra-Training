@@ -63,8 +63,8 @@ export function buildRifle(mats, low) {
   const ck = new Kit(mats, low); ck.box('bright', .003, .013, .052, 0, 0, -.026, 0, .001); const carrier = ck.done('carrier'); carrier.position.set(.0197, .100, -.036); g.add(carrier); // the bolt itself, seen through the port
   const tk = new Kit(mats, low); tk.plate('metal', [[-.003, 0], [.004, 0], [.006, -.012], [.001, -.026], [-.003, -.024], [.001, -.012]], .007, .001); const trigger = tk.done('trigger'); trigger.position.set(0, .036, -.038); g.add(trigger);
   const lens = dotLens(.0365, .040, 0xff2a12, .0014); lens.position.set(0, .166, -.066); g.add(lens);
-  return { group: g, mag, bolt, carrier, travel: .07, pull: .075, handle: new THREE.Vector3(0, .114, .058), reach: .1, trigger, lens, muzzle: new THREE.Vector3(0, bore, -.632), eject: new THREE.Vector3(.026, .1, -.05), sight: new THREE.Vector3(0, .166, 0), magWell: new THREE.Vector3(0, .02, -.096), fore: new THREE.Vector3(0, .068, -.300), eye: .20, adsBack: .05,
-    spec: { name: 'CARBINE', mag: 30, auto: true, rpm: 720, kick: 1, sound: 'rifle', zero: 50, spread: .0005 } };
+  return { group: g, mag, bolt, carrier, travel: .07, pull: .075, handle: new THREE.Vector3(0, .114, .058), reach: .1, trigger, lens, muzzle: new THREE.Vector3(0, bore, -.632), eject: new THREE.Vector3(.026, .1, -.05), sight: new THREE.Vector3(0, .166, 0), magWell: new THREE.Vector3(0, .02, -.096), fore: new THREE.Vector3(0, .068, -.300), butt: new THREE.Vector3(0, .06, .305), eye: .20, adsBack: .05,
+    spec: { name: 'CARBINE', mag: 30, auto: true, rpm: 720, kick: 1, rise: .7, side: .4, sound: 'rifle', zero: 50, spread: .0005 } };
 }
 
 export function buildPistol(mats, low) {
@@ -76,7 +76,7 @@ export function buildPistol(mats, low) {
   const m = new Kit(mats, low); m.box('metal', .020, .088, .031, 0, -.044, 0, .13, .002); m.box('poly', .027, .008, .046, 0, -.090, .006, .13, .003); m.put('brass', new THREE.CylinderGeometry(.0045, .0045, .026, 10), 0, .002, -.004, -Math.PI / 2); const mag = m.done('mag'); mag.position.set(0, .012, .012); g.add(mag);
   const t = new Kit(mats, low); t.plate('poly', [[-.003, 0], [.004, 0], [.006, -.010], [.002, -.021], [-.002, -.020], [.001, -.010]], .007, .001); const trigger = t.done('trigger'); trigger.position.set(0, .028, -.032); g.add(trigger);
   return { group: g, mag, bolt, travel: .034, pull: .05, handle: new THREE.Vector3(0, .060, .035), reach: .08, trigger, muzzle: new THREE.Vector3(0, bore, -.134), eject: new THREE.Vector3(.016, .064, -.03), sight: new THREE.Vector3(0, .0825, 0), magWell: new THREE.Vector3(0, -.08, .02), fore: new THREE.Vector3(-.018, -.006, -.006), eye: .46, adsBack: -.02,
-    spec: { name: 'SIDEARM', mag: 15, auto: false, rpm: 420, kick: 1.5, sound: 'pistol', zero: 20, spread: .0012 } };
+    spec: { name: 'SIDEARM', mag: 15, auto: false, rpm: 420, kick: 1.5, rise: 1, side: .5, sound: 'pistol', zero: 20, spread: .0012 } };
 }
 // one mesh for the metal parts and one for the rest, with each part's colour kept in its vertices
 function fuse(group, mats) {

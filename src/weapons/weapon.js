@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { V3, clamp } from '../core/math.js';
 import { flashTexture } from '../world/decals.js';
-import { Action, Pouch } from './action.js'; import { LooseMags } from './magazines.js'; import { Body } from '../core/physics.js';
+import { Action, Pouch } from './action.js'; import { LooseMags } from './magazines.js'; import { Body } from '../core/physics.js'; import { Recoil, shouldered } from './recoil.js';
 const Q = () => new THREE.Quaternion(), FWD = V3(0, 0, -1), SPARE = [5, 3], SHELLS = 28;
 
 // Owns both trainee weapons: pose (one hand, two hands or desktop), recoil, reloading, stoppages and the shot ray.
@@ -15,7 +15,7 @@ export class WeaponSystem {
     const shell = new THREE.CylinderGeometry(.0045, .0048, .036, 8); this.casings = new THREE.InstancedMesh(shell, models[0].brass, SHELLS); this.casings.frustumCulled = false; this.cs = Array.from({ length: SHELLS }, () => new Body({ half: V3(.005, .018, .005), pts: [V3(0, .0132, 0), V3(0, -.0132, 0)], r: .0048, mass: .012, e: .38, mu: .35, roll: 4, hit: (b, v) => v > 1 && this.audio.play('casing', { pos: b.x, gain: Math.min(.4, v * .12) }) }).place(V3(0, -9, 0))); this.cn = 0; scene.add(this.casings);
     this.stuck = new THREE.Mesh(shell, models[0].brass); this.stuck.visible = false; this.kick.add(this.stuck); // the case or round caught in the port during a stoppage
     this.loose = new LooseMags(scene, looseMags, audio, physics);
-    this.rec = { z: 0, vz: 0, p: 0, vp: 0, y: 0, vy: 0 }; this.cool = 0; this.reloading = 0; this.boltT = 0; this.flashT = 0; this.pos = V3(); this.quat = Q(); this.held = null; this.fresh = true; this.safe = false; this.left = null; this.pullZ = 0; this.rackT = 0; this.resetAmmo(); this.select(0);
+    this.rec = new Recoil(); this.cool = 0; this.reloading = 0; this.boltT = 0; this.flashT = 0; this.pos = V3(); this.quat = Q(); this.held = null; this.fresh = true; this.safe = false; this.left = null; this.pullZ = 0; this.rackT = 0; this.resetAmmo(); this.select(0);
   }
   get cur() { return this.items[this.i]; }
   get spare() { return this.cur.pouch.count; }
@@ -25,7 +25,7 @@ export class WeaponSystem {
   // real: the trainee works the weapon. jams(action): names a stoppage for the next round, or nothing. supply(): rounds in each fresh magazine. endless: spares never run out.
   resetAmmo({ real = false, jams = null, supply = null, endless = !real } = {}) {
     this.real = real; this.jams = jams; this.items.forEach((m, i) => { m.action.load(supply?.() ?? m.spec.mag); m.pouch = new Pouch(m.spec.mag, SPARE[i], endless); m.pouch.supply = supply; m.mag.visible = true; m.mag.position.copy(m.mag0); });
-    this.held?.mesh.removeFromParent(); this.held = null; this.left = null; this.reloading = this.rackT = this.pullZ = 0; this.fix = null; this.dead = false; this.loose.clear(); for (const c of this.cs) { this.physics.remove(c); c.asleep = true; c.place(V3(0, -9, 0)); } this.settled = false;
+    this.held?.mesh.removeFromParent(); this.held = null; this.left = null; this.reloading = this.rackT = this.pullZ = 0; this.fix = null; this.dead = false; this.rec.clear(); this.loose.clear(); for (const c of this.cs) { this.physics.remove(c); c.asleep = true; c.place(V3(0, -9, 0)); } this.settled = false;
   }
   // pose.grip {pos,quat}; pose.fore {pos,on}; pose.eye {pos,quat}; pose.ads 0..1 for desktop
   pose(dt, p) {
@@ -36,16 +36,21 @@ export class WeaponSystem {
       if (p.fore?.on && (!this.left || this.left === 'fore')) { two = true; const want = V3().subVectors(p.fore.pos, p.grip.pos), have = m.fore.clone().applyQuaternion(tq);
         if (this.i === 0 && want.lengthSq() > .012) tq.premultiply(Q().setFromUnitVectors(have.normalize(), want.normalize())); } }
     if (this.fresh || p.desktop) { this.pos.copy(tp); this.quat.copy(tq); this.fresh = false; } else { this.pos.lerp(tp, 1 - Math.exp(-dt * 60)); this.quat.slerp(tq, 1 - Math.exp(-dt * (two ? 26 : 38))); }
-    this.two = two; this.rig.position.copy(this.pos); this.rig.quaternion.copy(this.quat);
+    this.two = two; this.desk = !!p.desktop; this.rec.hold = this.#hold(p); this.rec.low = !!p.low; this.rig.position.copy(this.pos); this.rig.quaternion.copy(this.quat);
     this.lhGun.visible = two && !this.reloading && !this.rackT; const f = m.fore; if (this.i === 0) { this.lhGun.position.set(f.x - .012, f.y - .034, f.z + .078); this.lhGun.rotation.set(.12, -.18, 1.25); } else { this.lhGun.position.set(-.036, -.034, .074); this.lhGun.rotation.set(-.2, -.24, .1); }
     this.lhFree.visible = !this.lhGun.visible && !p.desktop; if (p.fore) { this.lhFree.position.copy(p.fore.pos); this.lhFree.quaternion.copy(p.fore.quat || tq); }
   }
+  // how well the weapon is held: 'one' hand, 'two' hands, or 'firm' with the stock in the shoulder (carbine) or both arms out (sidearm)
+  #hold(p) {
+    if (p.desktop) return p.ads > .5 ? 'firm' : 'two'; const m = this.cur, e = p.eye; if (!e) return this.two ? 'two' : 'one';
+    if (m.butt) { this.braced = shouldered(m.butt.clone().applyQuaternion(this.quat).add(this.pos), e.pos, e.fwd, p.side || 1, this.braced); return this.braced ? (this.two ? 'firm' : 'two') : this.two ? 'two' : 'one'; }
+    return !this.two ? 'one' : Math.hypot(this.pos.x - e.pos.x, this.pos.z - e.pos.z) > (this.rec.hold === 'firm' ? .36 : .4) ? 'firm' : 'two';
+  }
   update(dt) {
-    const m = this.cur, a = m.action, r = this.rec; this.cool -= dt; // critically damped-ish recoil springs
-    const sp = (x, v, k, c) => { const q = -k * r[x] - c * r[v]; r[v] += q * dt; r[x] += r[v] * dt; }; const n = 2; for (let i = 0; i < n; i++) { const d = dt; dt = d / n; sp('z', 'vz', 620, 34); sp('p', 'vp', 420, 30); sp('y', 'vy', 420, 30); dt = d; }
-    this.kick.position.set(0, 0, r.z); this.kick.rotation.set(r.p, r.y, 0); this.flashT -= dt; this.flash.visible = this.flashT > 0;
+    const m = this.cur, a = m.action, r = this.rec, own = this.desk ? 0 : 1; this.cool -= dt; r.update(dt); // on a computer the view climbs with the weapon (see main.js), so only the jump is added here
+    this.kick.position.set(0, 0, r.z); this.kick.rotation.set(r.p + r.climb * own, r.y + r.drift * own, 0); this.flashT -= dt; this.flash.visible = this.flashT > 0;
     if (this.rackT > 0) { const T = .5, was = this.rackT; this.rackT = Math.max(0, was - dt); if (was > T / 2 && this.rackT <= T / 2) this.#open(); if (!this.rackT) this.#close(); this.pullZ = Math.sin(this.rackT / T * Math.PI); this.kick.rotation.z = this.pullZ * -.14; }
-    this.#bolt(dt); if (this.reloading > 0) this.#reload(dt); else if (!this.rackT) this.kick.rotation.z = 0;
+    this.#bolt(dt); if (this.reloading > 0) this.#reload(dt); else if (!this.rackT) this.kick.rotation.z = r.r;
     this.#clock(dt); this.loose.update(); this.#shells();
   }
   // the bolt, slide and charging handle follow what the action is doing
@@ -79,8 +84,8 @@ export class WeaponSystem {
   fire() {
     const m = this.cur, a = m.action, res = a.pull(a.ready && this.real ? this.jams?.(a) : null);
     if (res !== 'fire') { this.audio.play('dry', { gain: res === 'click' ? 1 : .4 }); this.cool = .15; this.dead = true; return null; }
-    this.dead = false; const ray = this.ray(); this.cool = 60 / m.spec.rpm; const k = m.spec.kick * (this.two ? .62 : 1), j = () => Math.random() - .5;
-    this.rec.vz += .95 * k; this.rec.vp += .62 * k; this.rec.vy += j() * .34 * k; ray.dir.x += j() * m.spec.spread; ray.dir.y += j() * m.spec.spread; ray.dir.normalize();
+    this.dead = false; const ray = this.ray(); this.cool = 60 / m.spec.rpm; const j = () => Math.random() - .5;
+    this.rec.shot(m.spec); ray.dir.x += j() * m.spec.spread; ray.dir.y += j() * m.spec.spread; ray.dir.normalize();
     this.boltT = .07; this.flashT = .035; this.flash.position.copy(m.muzzle).z -= .04; this.flash.rotation.z = Math.random() * 6; this.flash.scale.setScalar((this.i ? .7 : 1) * (.7 + Math.random() * .5)); this.flash.visible = true;
     if (!a.jam) this.#shell(); this.audio.play(m.spec.sound, { gain: 1 }); return ray;
   }
