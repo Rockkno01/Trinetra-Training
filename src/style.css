@@ -1,0 +1,23 @@
+:root { --ink: #13160f; --bone: #efe8d6; --dim: #b9b5a0; --saffron: #ff9b2f; color-scheme: dark; }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: var(--ink); color: var(--bone); font: 500 1.125rem/1.4 "Barlow Condensed", "Arial Narrow", sans-serif; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .8s; }
+.ready #view { opacity: 1; }
+#home { position: fixed; inset: 0; display: grid; align-content: end; gap: 1.1rem; padding: clamp(1.25rem, 5vw, 4rem); background: linear-gradient(to top, rgb(19 22 15 / .95), rgb(19 22 15 / .62) 45%, rgb(19 22 15 / .12)); }
+.playing #home { display: none; }
+h1 { font-size: clamp(4rem, 13vw, 10rem); line-height: .82; font-weight: 700; letter-spacing: -.01em; }
+#home p { max-width: 34rem; font-size: 1.35rem; line-height: 1.3; }
+.go { display: flex; flex-wrap: wrap; gap: .75rem; }
+button { font: inherit; font-weight: 600; font-size: 1.35rem; min-height: 3.4rem; padding: 0 1.6rem; border: 2px solid var(--bone); background: none; color: var(--bone); cursor: pointer; }
+#vr { background: var(--saffron); border-color: var(--saffron); color: var(--ink); }
+button:hover:not(:disabled) { background: var(--bone); border-color: var(--bone); color: var(--ink); }
+button:focus-visible { outline: 3px solid var(--saffron); outline-offset: 3px; }
+button:disabled { opacity: .45; cursor: default; }
+#note, #status { color: var(--dim); min-height: 1.4em; }
+#hud { position: fixed; inset: 0; pointer-events: none; display: none; }
+.playing #hud { display: block; }
+#cross { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; background: var(--saffron); border-radius: 50%; }
+#ammo, #progress { position: absolute; bottom: 1.5rem; font-weight: 600; font-size: 1.4rem; text-shadow: 0 1px 4px #000; }
+#ammo { right: 2rem; } #progress { left: 2rem; }
+#caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (prefers-reduced-motion: reduce) { #view { transition: none; } }

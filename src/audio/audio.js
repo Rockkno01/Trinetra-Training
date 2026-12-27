@@ -1,0 +1,31 @@
+// All sound is synthesised at load, so there are no audio files or licences to track.
+export class Audio {
+  constructor() { this.ctx = null; this.buf = {}; this.lis = null; this.voice = null; }
+  async start() {
+    if (this.ctx) return this.ctx.resume(); const C = window.AudioContext || window.webkitAudioContext; if (!C) return; const c = this.ctx = new C(), sr = c.sampleRate;
+    this.out = c.createDynamicsCompressor(); this.out.threshold.value = -10; this.out.ratio.value = 8; this.out.attack.value = .001; this.out.release.value = .16; this.master = c.createGain(); this.master.gain.value = .9; this.out.connect(this.master).connect(c.destination);
+    const make = (n, dur, f) => { const b = c.createBuffer(1, dur * sr | 0, sr), d = b.getChannelData(0); let st = { a: 0, b: 0, c: 0 }; for (let i = 0; i < d.length; i++) d[i] = f(i / sr, Math.random() * 2 - 1, st); let m = 0; for (const x of d) m = Math.max(m, Math.abs(x)); for (let i = 0; i < d.length; i++) d[i] /= m || 1; this.buf[n] = b; };
+    const lp = (st, k, x, a) => (st[k] += (x - st[k]) * a), S = (f, t) => Math.sin(6.2832 * f * t), E = (t, d) => Math.exp(-t / d), T = Math.tanh;
+    make('rifle', .9, (t, n, s) => T(4 * (n * E(t, .010) + lp(s, 'a', n, .35) * E(t, .045) * 1.1 + S(118 * E(t, .09) + 44, t) * E(t, .06) * .9)) + lp(s, 'b', n, .06) * E(t, .22) * 1.4);
+    make('pistol', .7, (t, n, s) => T(3.4 * (n * E(t, .007) + lp(s, 'a', n, .5) * E(t, .028) + S(170 * E(t, .05) + 62, t) * E(t, .04) * .8)) + lp(s, 'b', n, .09) * E(t, .15));
+    const clk = (f, d) => (t, n) => (n * E(t, d * .4) * .6 + S(f, t) * E(t, d) * .5 + S(f * 1.71, t) * E(t, d * .7) * .3);
+    make('click', .06, clk(2600, .006)); make('dry', .08, clk(1700, .008)); make('magout', .22, (t, n) => clk(1500, .012)(t, n) + (t > .06 ? clk(700, .02)(t - .06, n) * .8 : 0)); make('magin', .22, (t, n) => clk(900, .018)(t, n) + (t > .05 ? clk(1900, .012)(t - .05, n) : 0)); make('rack', .3, (t, n) => n * E(Math.abs(t - .05), .02) * .35 + (t > .11 ? clk(1250, .02)(t - .11, n) * 1.2 : 0)); make('casing', .3, (t) => (S(4700, t) + S(7100, t) * .6 + S(9300, t) * .4) * E(t, .05));
+    make('steel', 1.6, (t, n) => n * E(t, .003) + [[742, .5], [1386, .34], [2210, .22], [3170, .13], [4490, .08]].reduce((a, [f, d], i) => a + S(f, t) * E(t, d) / (i * .5 + 1), 0) * .7);
+    make('thud', .2, (t, n, s) => lp(s, 'a', n, .12) * E(t, .03) * 2 + S(95, t) * E(t, .04)); make('impact', .3, (t, n, s) => lp(s, 'a', n, .4) * E(t, .025) + lp(s, 'b', n, .1) * E(t, .08)); make('crack', .12, (t, n) => n * E(t, .004) + n * E(t, .02) * .2); make('step', .16, (t, n, s) => lp(s, 'a', n, .15) * (E(t, .02) + E(Math.abs(t - .06), .015) * .5)); make('body', .5, (t, n, s) => lp(s, 'a', n, .06) * E(t, .07) * 2 + (t > .16 ? lp(s, 'b', n, .1) * E(t - .16, .05) : 0));
+    make('beep', .5, (t) => S(1980, t) * (t < .45 ? 1 : 0) * .6); make('good', .32, (t) => (S(880, t) * E(t, .1) + (t > .08 ? S(1320, t - .08) * E(t - .08, .12) : 0)) * .5); make('bad', .45, (t) => T(3 * (S(155, t) + S(163, t))) * E(t, .25) * .5); make('hurt', .4, (t, n, s) => S(62, t) * E(t, .12) + lp(s, 'a', n, .08) * E(t, .1));
+    make('air', 6, (t, n, s) => lp(s, 'a', n, .012 + .006 * S(1 / 3, t)) + lp(s, 'b', n, .003) * 2);
+    const ir = c.createBuffer(2, sr * 1.9, sr); for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let y = 0; for (let i = 0; i < d.length; i++) { const t = i / sr; y += ((Math.random() * 2 - 1) - y) * (.5 * E(t, .5) + .05); d[i] = y * (E(t, .33) + (Math.abs(t - .16 - ch * .03) < .012 ? .8 : 0) + (Math.abs(t - .31 + ch * .02) < .016 ? .45 : 0)); } }
+    this.rev = c.createConvolver(); this.rev.buffer = ir; const wet = c.createGain(); wet.gain.value = .55; this.rev.connect(wet).connect(this.out);
+    const air = c.createBufferSource(); air.buffer = this.buf.air; air.loop = true; const g = c.createGain(); g.gain.value = .05; air.connect(g).connect(this.master); air.start(); await c.resume();
+  }
+  play(n, o = {}) {
+    const c = this.ctx, b = this.buf[n]; if (!c || !b) return; const s = c.createBufferSource(); s.buffer = b; s.playbackRate.value = (o.rate || 1) * (.97 + Math.random() * .06); const g = c.createGain(), base = { rifle: .95, pistol: .85, casing: .25, step: .3, beep: .35, good: .35, bad: .4 }[n] || .6; g.gain.value = base * (o.gain ?? 1); let tail = g;
+    if (o.pos) { const p = c.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = n === 'rifle' || n === 'pistol' ? 6 : 2.2; p.rolloffFactor = 1; p.positionX.value = o.pos.x; p.positionY.value = o.pos.y; p.positionZ.value = o.pos.z; g.connect(p); tail = p; }
+    s.connect(g); tail.connect(this.out); if (['rifle', 'pistol', 'steel', 'crack', 'body'].includes(n)) { const r = c.createGain(); r.gain.value = o.pos ? .8 : .5; tail.connect(r).connect(this.rev); } s.start(c.currentTime + (o.delay || 0));
+  }
+  listener(p, f) { const l = this.ctx?.listener; if (!l) return; if (l.positionX) { l.positionX.value = p.x; l.positionY.value = p.y; l.positionZ.value = p.z; l.forwardX.value = f.x; l.forwardY.value = f.y; l.forwardZ.value = f.z; l.upY.value = 1; l.upZ.value = 0; } else { l.setPosition(p.x, p.y, p.z); l.setOrientation(f.x, f.y, f.z, 0, 1, 0); } }
+  say(text, o = {}) { try { const s = window.speechSynthesis; if (!s) return; const u = new SpeechSynthesisUtterance(text); u.rate = o.rate || 1.1; u.pitch = o.pitch || .8; u.volume = 1; s.cancel(); s.speak(u); } catch { /* captions carry it */ } }
+  // optional: the trainee really shouts, and loudness counts as the command. Audio never leaves the headset.
+  async mic() { if (this.voice) return true; try { const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false } }), a = this.ctx.createAnalyser(); a.fftSize = 1024; this.ctx.createMediaStreamSource(st).connect(a); this.voice = { a, d: new Float32Array(1024), t: 0, floor: .02 }; return true; } catch { return false; } }
+  shouted(dt) { const v = this.voice; if (!v) return false; v.a.getFloatTimeDomainData(v.d); let s = 0; for (const x of v.d) s += x * x; s = Math.sqrt(s / v.d.length); v.floor += (Math.min(s, .08) - v.floor) * dt * .5; v.t = s > Math.max(.09, v.floor * 4) ? v.t + dt : 0; if (v.t > .22) { v.t = -1.2; return true; } return false; }
+}
