@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { V3, clamp, damp, ease, rayCapsule } from '../core/math.js';
+import { probed, openLight } from '../world/shading.js';
 const Q = () => new THREE.Quaternion(), UP = V3(0, 1, 0);
 export const PEOPLE = { soldier: {}, officer: {}, worker: {}, man_a: {}, man_b: {}, man_c: {}, man_d: {}, woman_a: { f: 1 }, woman_b: { f: 1 }, business_f: { f: 1 } };
 export const PUBLIC = ['worker', 'man_a', 'man_b', 'man_c', 'man_d', 'woman_a', 'woman_b', 'business_f'];
@@ -14,9 +15,11 @@ export const BEHAVIOUR = {
 
 export class Subject {
   constructor(id, person, proto, clips, props, scene) {
-    this.id = id; this.person = person; this.root = new THREE.Group(); this.body = clone(proto); this.root.add(this.body); this.scene = scene; scene.add(this.root); this.fem = !!PEOPLE[person].f; this.B = {};
-    this.body.traverse((o) => { if (o.isSkinnedMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } if (/^Bip01/.test(o.name)) this.B[o.name.replace('Bip01_', '')] = o; });
-    this.mix = new THREE.AnimationMixer(this.body); this.act = {}; this.clips = clips; this.props = {}; for (const k of ['rifle', 'pistol', 'phone', 'drill']) { const p = props[k].clone(); p.visible = false; scene.add(p); this.props[k] = p; } this.#fingers(); this.reset();
+    this.id = id; this.person = person; this.root = new THREE.Group(); this.body = clone(proto); this.root.add(this.body); this.scene = scene; scene.add(this.root); this.fem = !!PEOPLE[person].f; this.B = {}; this.light = openLight(); this.root.updateMatrixWorld(true);
+    this.body.traverse((o) => { if (o.isSkinnedMesh) { o.castShadow = o.receiveShadow = true; for (const m of [].concat(o.material)) probed(m, this.light);
+      // a fixed bubble around the person, wide enough for a fall, lets the renderer skip anyone out of view
+      const inv = o.matrixWorld.clone().invert(); o.boundingSphere = new THREE.Sphere(V3(0, .95, 0), 2.3).applyMatrix4(inv); } if (/^Bip01/.test(o.name)) this.B[o.name.replace('Bip01_', '')] = o; });
+    this.mix = new THREE.AnimationMixer(this.body); this.act = {}; this.clips = clips; this.props = {}; for (const k of ['rifle', 'pistol', 'phone', 'drill']) { const p = props[k].clone(); p.traverse((o) => { if (o.isMesh) o.material = probed(o.material.clone(), this.light); }); p.visible = false; scene.add(p); this.props[k] = p; } this.#fingers(); this.reset();
   }
   reset() { Object.assign(this, { active: false, state: 'off', t: 0, aim: 0, raise: 0, hands: 0, low: 0, down: 0, armed: false, threat: false, resolved: false, outcome: null, wait: 0, shots: 0, nextShot: 0, commanded: false, speed: 0, fade: 0, hitsTaken: 0, item: null, alert: false, t2: 0, cT: 0, onset: 0, kickT: 0, losT: 0, los: false, passed: false, spot: null }); this.root.visible = false; for (const p of Object.values(this.props)) { p.visible = false; } this.loose = null; }
   #fingers() { const w = (n) => this.B[n].getWorldPosition(V3()); this.body.updateMatrixWorld(true); this.curl = []; for (const S of ['L', 'R']) { const f = w(`${S}_Finger2`).sub(w(`${S}_Hand`)).normalize(), u = w(`${S}_Finger1`).sub(w(`${S}_Finger4`)).normalize(), palm = V3().crossVectors(f, u).multiplyScalar(S === 'R' ? -1 : 1), ax = V3().crossVectors(f, palm).normalize();

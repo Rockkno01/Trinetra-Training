@@ -1,9 +1,9 @@
 // End-to-end checks in Chromium with an emulated Meta Quest 3 (IWER). Needs Playwright. Usage: npm run build && npm run test:e2e
-import { createRequire } from 'node:module'; import fs from 'node:fs'; import assert from 'node:assert/strict'; import { startServer } from '../../server/index.js';
-const { chromium } = createRequire(import.meta.url)('playwright'), shots = new URL('./shots/', import.meta.url).pathname; fs.mkdirSync(shots, { recursive: true });
-const data = fs.mkdtempSync('/tmp/trinetra-'), srv = await startServer({ port: 0, tls: false, pin: '246810', data }), url = `http://localhost:${srv.port}`;
+import { createRequire } from 'node:module'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import assert from 'node:assert/strict'; import { startServer } from '../../server/index.js';
+const { chromium } = createRequire(import.meta.url)('playwright'), shots = fileURLToPath(new URL('./shots/', import.meta.url)); fs.mkdirSync(shots, { recursive: true });
+const data = fs.mkdtempSync(path.join(os.tmpdir(), 'trinetra-')), srv = await startServer({ port: 0, tls: false, pin: '246810', data }), url = `http://localhost:${srv.port}`;
 const iwer = fs.readFileSync(new URL('../../node_modules/iwer/build/iwer.min.js', import.meta.url), 'utf8');
-const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const b = await chromium.launch({ channel: process.env.BROWSER_CHANNEL, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const open = async (q = '', init, vp = { width: 640, height: 320 }) => { const c = await b.newContext({ viewport: vp }), p = await c.newPage(); p.errs = []; p.on('pageerror', (e) => p.errs.push(e.stack)); p.on('console', (m) => m.type() === 'error' && p.errs.push(m.text())); await p.addInitScript(LITE + (init || '')); await p.goto(url + q); return p; };
 // software rendering is slow, so frames are simulated but not drawn, except for screenshots
 const LITE = `{let app;Object.defineProperty(window,'app',{configurable:true,get:()=>app,set(a){app=a;let ok=false;Object.defineProperty(a,'ready',{get:()=>ok,set(v){ok=v;const r=a.renderer,real=r.render.bind(r),lite=()=>{r.xr.isPresenting&&r.xr.updateCamera(a.camera)};r.render=lite;window.draw=()=>{r.render=real;return new Promise(d=>setTimeout(()=>{r.render=lite;d()},900))}}})}})}`;

@@ -18,8 +18,9 @@ export function buildSky(renderer, sunDir, photo, size = 1024) {
       gl_FragColor=vec4(col,1.); }`,
   });
   const scene = new THREE.Scene(); scene.add(new THREE.Mesh(new THREE.BoxGeometry(10, 10, 10, 8, 8, 8), mat));
-  const rt = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
-  new THREE.CubeCamera(.1, 100, rt).update(renderer, scene);
-  const pm = new THREE.PMREMGenerator(renderer), env = pm.fromCubemap(rt.texture).texture; pm.dispose(); mat.dispose(); photo.dispose();
+  // the backdrop is packed to 32 bits a pixel; reflections come from a much smaller copy, since the filtered map made from it is many times its size
+  const draw = (n, o) => { const rt = new THREE.WebGLCubeRenderTarget(n, o); new THREE.CubeCamera(.1, 100, rt).update(renderer, scene); return rt; }, packed = renderer.extensions.has('EXT_color_buffer_float');
+  const rt = draw(size, packed ? { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat, internalFormat: 'R11F_G11F_B10F', depthBuffer: false } : { type: THREE.HalfFloatType, depthBuffer: false }), small = draw(Math.min(size, 256), { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, depthBuffer: false });
+  const pm = new THREE.PMREMGenerator(renderer), env = pm.fromCubemap(small.texture).texture; small.dispose(); pm.dispose(); mat.dispose(); photo.dispose();
   return { background: rt.texture, environment: env };
 }

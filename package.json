@@ -15,7 +15,7 @@
     "test:load": "node tools/load-test.mjs",
     "test": "node --test tests/unit/*.test.js",
     "test:e2e": "node tests/e2e/run.js",
-    "bake": "node tools/bake-ao.mjs"
+    "bake": "node tools/bake-light.mjs"
   },
   "dependencies": {
     "selfsigned": "^5.5.0",

@@ -2,8 +2,8 @@ import * as THREE from 'three';
 const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
 const tex = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
 const F = '"Barlow Condensed", "Arial Narrow", sans-serif';
-export function signTexture(s) {
-  const W = 1024, H = Math.max(128, Math.round(W * s.h / s.w)), [c, g] = cv(W, H); g.textAlign = 'center'; g.textBaseline = 'middle';
+function signCanvas(s, W) {
+  const H = Math.max(128, Math.round(W * s.h / s.w)), [c, g] = cv(W, H); g.textAlign = 'center'; g.textBaseline = 'middle';
   const wear = () => { for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(${i % 2 ? '60,40,20' : '230,220,200'},${Math.random() * .10})`; g.fillRect(Math.random() * W, Math.random() * H, 2 + Math.random() * 26, 1 + Math.random() * 40); } };
   if (s.kind === 'dist') { g.fillStyle = '#e8e0cc'; g.fillRect(0, 0, W, H); g.fillStyle = '#16180f'; g.fillRect(24, 24, W - 48, H - 48); g.fillStyle = '#f2ecd9'; g.font = `700 ${H * .78}px ${F}`; g.fillText(s.text, W / 2, H * .54); }
   else if (s.kind === 'shop') { g.fillStyle = s.bg; g.fillRect(0, 0, W, H); g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 6; g.strokeRect(12, 12, W - 24, H - 24); g.fillStyle = '#fff6df'; g.font = `700 ${H * .56}px ${F}`; g.fillText(s.text, W / 2, H * .54, W - 80); }
@@ -11,7 +11,25 @@ export function signTexture(s) {
   else if (s.kind === 'warn') { g.fillStyle = '#ecb51f'; g.fillRect(0, 0, W, H); g.fillStyle = '#16180f'; g.fillRect(18, 18, W - 36, H * .5); g.fillStyle = '#ecb51f'; g.font = `700 ${H * .36}px ${F}`; g.fillText(s.text, W / 2, H * .3); g.fillStyle = '#16180f'; g.font = `600 ${H * .2}px ${F}`; g.fillText('TRAINING AREA. LIVE SCENARIO.', W / 2, H * .78, W - 60); }
   else if (s.kind === 'title') { g.fillStyle = '#262b1d'; g.fillRect(0, 0, W, H); g.fillStyle = '#ff9b2f'; g.fillRect(0, H - 22, W, 22); g.fillStyle = '#efe8d6'; g.font = `700 ${H * .5}px ${F}`; g.fillText('TRINETRA', W / 2, H * .38); g.font = `500 ${H * .19}px ${F}`; g.fillText('Judgement before marksmanship', W / 2, H * .74); }
   else { g.fillStyle = '#efe8d6'; g.fillRect(0, 0, W, H); g.fillStyle = '#16180f'; g.font = `700 ${H * .17}px ${F}`; g.textAlign = 'left'; g.fillText('RANGE STANDING ORDERS', 40, H * .15); g.font = `500 ${H * .122}px ${F}`; ['Treat every weapon as loaded', 'Muzzle never covers what you will not engage', 'Finger off the trigger until sights are on target', 'Know the target and what is behind it'].forEach((t, i) => g.fillText(`${i + 1}   ${t}`, 40, H * (.36 + i * .165))); }
-  wear(); return tex(c);
+  wear(); return c;
+}
+// every sign of an area on one sheet, so they draw together
+export function signAtlas(list) {
+  const S = 2048, pad = 8, items = list.map((s) => signCanvas(s, ['rules', 'title'].includes(s.kind) ? 1000 : s.kind === 'shop' ? 672 : 480)), at = []; let x = pad, y = pad, row = 0;
+  for (const i of [...items.keys()].sort((a, b) => items[b].height - items[a].height)) { const c = items[i]; if (x + c.width + pad > S) { x = pad; y += row + pad; row = 0; } at[i] = [x, y]; x += c.width + pad; row = Math.max(row, c.height); }
+  const H = Math.ceil((y + row + pad) / 4) * 4, [c, g] = cv(S, H); at.forEach(([px, py], i) => g.drawImage(items[i], px, py)); return { texture: tex(c), rects: at.map(([px, py], i) => ({ x: px / S, y: 1 - (py + items[i].height) / H, w: items[i].width / S, h: items[i].height / H })) };
+}
+// sheet of surface wear, drawn on white because it is multiplied over the ground and walls
+export const WEAR = { stain: [0, .5, 1 / 3, .5], crack: [1 / 3, .5, 1 / 3, .5], cover: [2 / 3, .5, 1 / 3, .5], drip: [0, 0, 1 / 3, .5], tyre: [1 / 3, 0, 1 / 3, .5] };
+export function wearTexture() {
+  const [c, g] = cv(1536, 1024), R = Math.random, cell = (k, f) => { const [x, y] = WEAR[k]; g.save(); g.translate(x * 1536, (.5 - y) * 1024); g.beginPath(); g.rect(0, 0, 512, 512); g.clip(); f(); g.restore(); }, blob = (x, y, r, a, rgb = '40,34,26') => { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(${rgb},${a})`); q.addColorStop(.6, `rgba(${rgb},${a * .55})`); q.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); };
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 1536, 1024);
+  cell('stain', () => { for (let i = 0; i < 46; i++) { const a = R() * 6.28, d = R() ** .7 * 150, r = 26 + R() * 62; blob(256 + Math.cos(a) * d, 256 + Math.sin(a) * d * .8, r, .10 + R() * .12); } for (let i = 0; i < 40; i++) { const a = R() * 6.28, d = 90 + R() * 130; blob(256 + Math.cos(a) * d, 256 + Math.sin(a) * d, 3 + R() * 9, .5); } });
+  cell('crack', () => { const walk = (x, y, dir, w, n) => { let a = dir; for (let i = 0; i < n; i++) { const l = 7 + R() * 11, nx = x + Math.cos(a) * l, ny = y + Math.sin(a) * l; if (nx < 14 || ny < 14 || nx > 498 || ny > 498) return; g.lineWidth = w * (1 - i / n * .7); g.strokeStyle = 'rgba(30,26,22,.55)'; g.beginPath(); g.moveTo(x, y); g.lineTo(nx, ny); g.stroke(); x = nx; y = ny; a = dir + (R() - .5) * 1.3; if (w > 1.6 && R() < .07) walk(x, y, a + (R() < .5 ? -1 : 1) * (.7 + R() * .5), w * .55, n * .4 | 0); } }; g.lineCap = 'round'; walk(256, 256, .5, 2.6, 34); walk(256, 256, 3.5, 2.6, 34); walk(300, 290, 2, 1.8, 16); });
+  cell('cover', () => { g.fillStyle = 'rgba(60,54,48,.55)'; g.beginPath(); g.arc(256, 256, 244, 0, 7); g.fill(); g.fillStyle = '#6d6862'; g.beginPath(); g.arc(256, 256, 214, 0, 7); g.fill(); g.lineWidth = 9; g.strokeStyle = '#25221e'; g.stroke(); g.save(); g.clip(); g.fillStyle = '#3a3631'; for (let y = 52; y < 470; y += 34) for (let x = 52 + (y / 34 % 2 | 0) * 17; x < 470; x += 34) g.fillRect(x, y, 20, 12); g.restore(); g.fillStyle = '#14120f'; for (const x of [96, 416]) { g.beginPath(); g.arc(x, 256, 15, 0, 7); g.fill(); } });
+  cell('drip', () => { for (let i = 0; i < 52; i++) { const x = 60 + R() * 392, l = 120 + R() * 350, w = 3 + R() * 22, a = (.05 + R() * .15) * Math.min(1, (x - 30) / 90, (482 - x) / 90), q = g.createLinearGradient(0, 6, 0, l); q.addColorStop(0, 'rgba(58,46,32,0)'); q.addColorStop(.05, `rgba(58,46,32,${a * 1.6})`); q.addColorStop(1, 'rgba(58,46,32,0)'); g.fillStyle = q; for (const [k, b] of [[1, .4], [.6, .4], [.3, .5]]) { g.globalAlpha = b; g.fillRect(x - w * k / 2, 6, w * k, l); } g.globalAlpha = 1; } });
+  cell('tyre', () => { for (const x of [92, 420]) for (let y = 0; y < 512; y += 4) { const f = Math.sin(y / 512 * Math.PI), a = .34 * f * (.7 + .3 * Math.sin(y * .05 + x)); for (const [w, k] of [[62, .35], [44, .5], [26, .3]]) { g.fillStyle = `rgba(22,20,18,${a * k * (.75 + R() * .5)})`; g.fillRect(x - w / 2, y, w, 4); } } });
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t;
 }
 export function holeTexture() { const [c, g] = cv(128, 128), r = g.createRadialGradient(64, 64, 4, 64, 64, 62); r.addColorStop(0, 'rgba(8,7,6,1)'); r.addColorStop(.2, 'rgba(14,12,10,1)'); r.addColorStop(.3, 'rgba(120,112,100,.9)'); r.addColorStop(.6, 'rgba(120,112,100,.35)'); r.addColorStop(1, 'rgba(120,112,100,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128);
   g.strokeStyle = 'rgba(20,18,15,.7)'; for (let i = 0; i < 9; i++) { const a = i * .7 + Math.random() * .4, l = 26 + Math.random() * 26; g.lineWidth = 1 + Math.random() * 1.5; g.beginPath(); g.moveTo(64, 64); g.lineTo(64 + Math.cos(a) * l, 64 + Math.sin(a) * l); g.stroke(); } return tex(c); }

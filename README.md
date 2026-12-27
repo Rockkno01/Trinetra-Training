@@ -76,7 +76,17 @@ npm run build && npm run test:e2e
 npm run test:load
 ```
 
-The end-to-end tests need Playwright and use an emulated Quest 3. `npm run test:load` simulates a class of headsets against the field server.
+The end-to-end tests need Playwright and use an emulated Quest 3. To use an installed browser instead of Playwright's own, set `BROWSER_CHANNEL` (for example `msedge`). `npm run test:load` simulates a class of headsets against the field server.
+
+## Changing the scenery
+
+Lighting is baked, so it costs the headset almost nothing. After editing `src/world/layout.js` or `src/world/mesher.js`, run:
+
+```bash
+npm run bake
+```
+
+Textures ship as KTX2, which stays compressed in the headset's memory. After changing a source texture or a person, convert it with `tools/build-ktx2.mjs` (its header says how).
 
 ## More
 

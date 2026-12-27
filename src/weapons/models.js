@@ -14,15 +14,15 @@ export function gunMaterials(g) {
   };
 }
 class Kit {
-  constructor(mats) { this.mats = mats; this.b = {}; }
+  constructor(mats, low) { this.mats = mats; this.low = low; this.b = {}; }
   put(m, geo, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { const g = geo.index ? geo.toNonIndexed() : geo; g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1))); (this.b[m] ||= []).push(g); return this; }
-  box(m, w, h, d, x, y, z, rx = 0, r = .002) { return this.put(m, new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.1, h / 2.1, d / 2.1)), x, y, z, rx); }
-  tube(m, r, len, x, y, z, seg = 20, r2 = r) { return this.put(m, new THREE.CylinderGeometry(r2, r, len, seg), x, y, z, -Math.PI / 2); }
+  box(m, w, h, d, x, y, z, rx = 0, r = .002) { return this.put(m, this.low ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.1, h / 2.1, d / 2.1)), x, y, z, rx); }
+  tube(m, r, len, x, y, z, seg = 20, r2 = r) { return this.put(m, new THREE.CylinderGeometry(r2, r, len, this.low ? Math.min(seg, 9) : seg), x, y, z, -Math.PI / 2); }
   // profile points are [forward, up]; extruded across the width
-  plate(m, pts, w, bevel = .0025) { const s = new THREE.Shape(pts.map(([a, b]) => new THREE.Vector2(a, b))), g = new THREE.ExtrudeGeometry(s, { depth: w - bevel * 2, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 6 }); g.translate(0, 0, -w / 2 + bevel); g.rotateY(Math.PI / 2); return this.put(m, g); }
+  plate(m, pts, w, bevel = .0025) { const s = new THREE.Shape(pts.map(([a, b]) => new THREE.Vector2(a, b))), g = new THREE.ExtrudeGeometry(s, { depth: w - bevel * 2, bevelSize: bevel, bevelThickness: bevel, bevelSegments: this.low ? 1 : 2, curveSegments: 6 }); g.translate(0, 0, -w / 2 + bevel); g.rotateY(Math.PI / 2); return this.put(m, g); }
   done(name) { const o = new THREE.Group(); o.name = name; for (const m in this.b) { const gs = this.b[m].map((g) => { const c = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv']) c.setAttribute(k, g.attributes[k]); return c; }), mesh = new THREE.Mesh(mergeGeometries(gs), this.mats[m]); mesh.castShadow = true; o.add(mesh); } return o; }
 }
-const rail = (k, y, z0, z1, x = 0, rz = 0) => { const n = Math.floor((z0 - z1) / .01); for (let i = 0; i < n; i++) k.put('metal', new THREE.BoxGeometry(.0205, .0045, .0052), x, y, z0 - .005 - i * .01, 0, 0, rz); k.put('metal', new THREE.BoxGeometry(.016, .004, z0 - z1), x, y - .004, (z0 + z1) / 2, 0, 0, rz); };
+const rail = (k, y, z0, z1, x = 0, rz = 0) => { const n = k.low ? 0 : Math.floor((z0 - z1) / .01); for (let i = 0; i < n; i++) k.put('metal', new THREE.BoxGeometry(.0205, .0045, .0052), x, y, z0 - .005 - i * .01, 0, 0, rz); k.put('metal', new THREE.BoxGeometry(.016, .004, z0 - z1), x, y - .004, (z0 + z1) / 2, 0, 0, rz); };
 
 // Collimated dot: drawn where the eye's line through the glass is parallel to the bore, so it is parallax free in each eye, like a real optic.
 function dotLens(w, h, color, converge) {
@@ -34,8 +34,8 @@ function dotLens(w, h, color, converge) {
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
 }
 
-export function buildRifle(mats) {
-  const g = new THREE.Group(), k = new Kit(mats), bore = .098;
+export function buildRifle(mats, low) {
+  const g = new THREE.Group(), k = new Kit(mats, low), bore = .098;
   k.plate('metal', [[-.062, .034], [.05, .030], [.062, .012], [.128, .012], [.135, .036], [.165, .044], [.165, .080], [-.062, .080], [-.075, .068]], .026); // lower
   k.plate('metal', [[-.066, .080], [.168, .080], [.168, .114], [.150, .121], [-.054, .121], [-.066, .110]], .034); // upper
   k.box('metal', .005, .021, .062, .0178, .100, -.062, 0, .001); k.box('metal', .016, .016, .02, .02, .098, -.012, 0, .003); // ejection port, forward assist
@@ -56,31 +56,37 @@ export function buildRifle(mats) {
   // folded back-up sights
   k.box('metal', .018, .007, .03, 0, .1305, .032, 0, .002); k.box('metal', .018, .007, .03, 0, .1305, -.425, 0, .002);
   g.add(k.done('body'));
-  const mk = new Kit(mats); mk.put('metal', (() => { const s = new THREE.Shape(); s.moveTo(-.031, 0); s.lineTo(.031, 0); s.quadraticCurveTo(.034, -.10, .062, -.182); s.lineTo(.002, -.200); s.quadraticCurveTo(-.026, -.11, -.031, 0); const q = new THREE.ExtrudeGeometry(s, { depth: .019, bevelSize: .002, bevelThickness: .002, bevelSegments: 2, curveSegments: 10 }); q.translate(0, 0, -.0095); q.rotateY(Math.PI / 2); return q; })());
+  const mk = new Kit(mats, low); mk.put('metal', (() => { const s = new THREE.Shape(); s.moveTo(-.031, 0); s.lineTo(.031, 0); s.quadraticCurveTo(.034, -.10, .062, -.182); s.lineTo(.002, -.200); s.quadraticCurveTo(-.026, -.11, -.031, 0); const q = new THREE.ExtrudeGeometry(s, { depth: .019, bevelSize: .002, bevelThickness: .002, bevelSegments: 2, curveSegments: 10 }); q.translate(0, 0, -.0095); q.rotateY(Math.PI / 2); return q; })());
   for (const s of [-1, 1]) for (const o of [-.012, .008]) mk.box('metal', .002, .13, .005, s * .0118, -.09, -o - .012, .16, .001); mk.box('poly', .026, .010, .066, 0, -.194, -.033, .29, .003); mk.put('brass', new THREE.CylinderGeometry(.0048, .0048, .04, 10), 0, .004, .002, -Math.PI / 2);
   const mag = mk.done('mag'); mag.position.set(0, .030, -.096); g.add(mag);
-  const bk = new Kit(mats); bk.box('metal', .052, .008, .012, 0, .114, .058, 0, .003); const bolt = bk.done('bolt'); g.add(bolt);
-  const tk = new Kit(mats); tk.plate('metal', [[-.003, 0], [.004, 0], [.006, -.012], [.001, -.026], [-.003, -.024], [.001, -.012]], .007, .001); const trigger = tk.done('trigger'); trigger.position.set(0, .036, -.038); g.add(trigger);
+  const bk = new Kit(mats, low); bk.box('metal', .052, .008, .012, 0, .114, .058, 0, .003); const bolt = bk.done('bolt'); g.add(bolt);
+  const tk = new Kit(mats, low); tk.plate('metal', [[-.003, 0], [.004, 0], [.006, -.012], [.001, -.026], [-.003, -.024], [.001, -.012]], .007, .001); const trigger = tk.done('trigger'); trigger.position.set(0, .036, -.038); g.add(trigger);
   const lens = dotLens(.0365, .040, 0xff2a12, .0014); lens.position.set(0, .166, -.066); g.add(lens);
   return { group: g, mag, bolt, trigger, lens, muzzle: new THREE.Vector3(0, bore, -.632), eject: new THREE.Vector3(.026, .1, -.05), sight: new THREE.Vector3(0, .166, 0), magWell: new THREE.Vector3(0, .02, -.096), fore: new THREE.Vector3(0, .068, -.300), eye: .20, adsBack: .05,
     spec: { name: 'CARBINE', mag: 30, auto: true, rpm: 720, kick: 1, sound: 'rifle', zero: 50, spread: .0005 } };
 }
 
-export function buildPistol(mats) {
-  const g = new THREE.Group(), k = new Kit(mats), bore = .060;
+export function buildPistol(mats, low) {
+  const g = new THREE.Group(), k = new Kit(mats, low), bore = .060;
   k.plate('poly', [[-.040, .040], [.112, .040], [.112, .026], [.054, .024], [.018, .020], [.008, -.006], [.000, -.074], [-.046, -.070], [-.034, -.004], [-.048, .034]], .027, .004); for (let i = 0; i < 8; i++) k.box('poly', .0285, .0022, .030, 0, -.012 - i * .0072, .021 + i * .001, .13, .001);
   const guard = new THREE.TorusGeometry(.0215, .0032, 8, 18, Math.PI); k.put('poly', guard, 0, .024, -.034, 0, Math.PI / 2, Math.PI); k.box('poly', .022, .006, .05, 0, .024, -.086, 0, .002); k.box('safety', .0275, .005, .018, 0, .032, -.098, 0, .001); g.add(k.done('body'));
-  const s = new Kit(mats); s.plate('metal', [[-.050, .041], [.122, .041], [.126, .046], [.126, .070], [.120, .075], [-.046, .075], [-.052, .068]], .0255, .003); for (const x of [-1, 1]) for (let i = 0; i < 6; i++) s.box('metal', .0015, .024, .0022, x * .0132, .058, .044 - i * .0055, .2, .0006); s.box('bright', .001, .012, .032, .0131, .064, -.036, 0, .0004); s.tube('metal', .0068, .012, 0, bore, -.124, 16);
+  const s = new Kit(mats, low); s.plate('metal', [[-.050, .041], [.122, .041], [.126, .046], [.126, .070], [.120, .075], [-.046, .075], [-.052, .068]], .0255, .003); for (const x of [-1, 1]) for (let i = 0; i < 6; i++) s.box('metal', .0015, .024, .0022, x * .0132, .058, .044 - i * .0055, .2, .0006); s.box('bright', .001, .012, .032, .0131, .064, -.036, 0, .0004); s.tube('metal', .0068, .012, 0, bore, -.124, 16);
   s.box('metal', .004, .0065, .006, 0, .0785, -.114, 0, .001); s.box('safety', .0024, .0024, .001, 0, .0798, -.1108, 0, .0004); for (const x of [-1, 1]) { s.box('metal', .0065, .0075, .008, x * .0062, .0785, .040, 0, .001); s.box('bright', .002, .002, .001, x * .0062, .0798, .0442, 0, .0004); } const bolt = s.done('bolt'); g.add(bolt);
-  const m = new Kit(mats); m.box('metal', .020, .088, .031, 0, -.044, 0, .13, .002); m.box('poly', .027, .008, .046, 0, -.090, .006, .13, .003); const mag = m.done('mag'); mag.position.set(0, .012, .012); g.add(mag);
-  const t = new Kit(mats); t.plate('poly', [[-.003, 0], [.004, 0], [.006, -.010], [.002, -.021], [-.002, -.020], [.001, -.010]], .007, .001); const trigger = t.done('trigger'); trigger.position.set(0, .028, -.032); g.add(trigger);
+  const m = new Kit(mats, low); m.box('metal', .020, .088, .031, 0, -.044, 0, .13, .002); m.box('poly', .027, .008, .046, 0, -.090, .006, .13, .003); const mag = m.done('mag'); mag.position.set(0, .012, .012); g.add(mag);
+  const t = new Kit(mats, low); t.plate('poly', [[-.003, 0], [.004, 0], [.006, -.010], [.002, -.021], [-.002, -.020], [.001, -.010]], .007, .001); const trigger = t.done('trigger'); trigger.position.set(0, .028, -.032); g.add(trigger);
   return { group: g, mag, bolt, trigger, muzzle: new THREE.Vector3(0, bore, -.134), eject: new THREE.Vector3(.016, .064, -.03), sight: new THREE.Vector3(0, .0825, 0), magWell: new THREE.Vector3(0, -.08, .02), fore: new THREE.Vector3(-.018, -.006, -.006), eye: .46, adsBack: -.02,
     spec: { name: 'SIDEARM', mag: 15, auto: false, rpm: 420, kick: 1.5, sound: 'pistol', zero: 20, spread: .0012 } };
 }
+// one mesh for the metal parts and one for the rest, with each part's colour kept in its vertices
+function fuse(group, mats) {
+  const part = { metal: [], poly: [] }; group.updateMatrixWorld(true);
+  group.traverse((o) => { if (!o.isMesh) return; const g = o.geometry.clone().applyMatrix4(o.matrixWorld), n = g.attributes.position.count, c = new Float32Array(n * 3), m = o.material; for (let i = 0; i < n; i++) m.color.toArray(c, i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); part[m.metalness > .5 ? 'metal' : 'poly'].push(g); });
+  const out = new THREE.Group(); for (const k in part) if (part[k].length) { const m = mats[k].clone(); m.color.set(0xffffff); m.vertexColors = true; const o = new THREE.Mesh(mergeGeometries(part[k]), m); o.castShadow = true; out.add(o); } return out;
+}
 // light versions carried by role players
 export function buildProps(mats) {
-  const r = buildRifle(mats), p = buildPistol(mats); r.lens.removeFromParent();
+  const r = buildRifle(mats, true), p = buildPistol(mats, true); r.lens.removeFromParent();
   const ph = new Kit({ ...mats, screen: new THREE.MeshStandardMaterial({ color: 0x0a0f16, roughness: .1, emissive: 0x9fc4ff, emissiveIntensity: .35 }) }); ph.box('poly', .074, .152, .009, 0, .03, 0, 0, .004); ph.box('screen', .068, .144, .001, 0, .03, .005, 0, .0003);
   const d = new Kit({ ...mats, shell: new THREE.MeshStandardMaterial({ color: 0xd8a514, roughness: .55 }) }); d.tube('shell', .029, .15, 0, .062, -.02, 18); d.tube('poly', .022, .05, 0, .062, -.115, 16, .014); d.tube('bright', .0035, .08, 0, .062, -.175, 8); d.plate('poly', [[.012, .045], [-.03, .045], [-.036, -.07], [.004, -.07]], .032, .005); d.box('shell', .055, .04, .10, 0, -.088, -.008, 0, .006);
-  return { rifle: r.group, pistol: p.group, phone: ph.done('phone'), drill: d.done('drill') };
+  return { rifle: fuse(r.group, mats), pistol: fuse(p.group, mats), phone: ph.done('phone'), drill: fuse(d.done('drill'), mats) };
 }

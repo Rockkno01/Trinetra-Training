@@ -2,6 +2,9 @@
 // rendering, bullet/line-of-sight collision, the AO bake (node) and the instructor map.
 // Metres; -Z is downrange / up the street.
 
+// where the sun stands: shared by the shadows, the sky and the light bake
+export const SUN = [.52, .84, .64].map((x) => x / Math.hypot(.52, .84, .64));
+
 export const TINT = {
   none: [1, 1, 1], cream: [1, .95, .84], ochre: [1, .78, .47], teal: [.60, .84, .80], rose: [.98, .72, .62], blue: [.60, .74, .92], white: [1, 1, 1],
   dark: [.32, .32, .33], olive: [.42, .45, .30], steel: [.42, .44, .46], black: [.09, .09, .10], safety: [1, .55, .09], red: [.66, .14, .09],
@@ -9,20 +12,20 @@ export const TINT = {
 };
 
 function builder() {
-  const z = { boxes: [], shapes: [], signs: [], trees: [], colliders: [], floors: [] };
+  const z = { boxes: [], shapes: [], signs: [], trees: [], colliders: [], floors: [], decals: [], lamps: [] };
   // solid: stops bullets, sight and people.   rot: yaw for props (collides as its AABB)
   z.box = (m, cx, cy, cz, w, h, d, o = {}) => {
     const b = { m, c: [cx, cy, cz], s: [w, h, d], tint: o.tint || 'none', rot: o.rot || 0, cell: o.cell };
     z.boxes.push(b);
     if (o.solid !== false) {
       const c = Math.abs(Math.cos(b.rot)), s = Math.abs(Math.sin(b.rot)), hx = (w * c + d * s) / 2, hz = (w * s + d * c) / 2;
-      z.colliders.push({ min: [cx - hx, cy - h / 2, cz - hz], max: [cx + hx, cy + h / 2, cz + hz], m, thin: !!o.thin });
+      z.colliders.push({ min: [cx - hx, cy - h / 2, cz - hz], max: [cx + hx, cy + h / 2, cz + hz], m, tint: b.tint, thin: !!o.thin });
     }
     return b;
   };
   z.cyl = (m, x, y, zz, r, h, o = {}) => {
     z.shapes.push({ kind: 'cyl', m, c: [x, y, zz], r, r2: o.r2 ?? r, h, axis: o.axis || 'y', tint: o.tint || 'none', seg: o.seg || 14 });
-    if (o.solid !== false) { const e = o.axis === 'x' ? [h / 2, r, r] : o.axis === 'z' ? [r, r, h / 2] : [r, h / 2, r]; z.colliders.push({ min: [x - e[0], y - e[1], zz - e[2]], max: [x + e[0], y + e[1], zz + e[2]], m }); }
+    if (o.solid !== false) { const e = o.axis === 'x' ? [h / 2, r, r] : o.axis === 'z' ? [r, r, h / 2] : [r, h / 2, r]; z.colliders.push({ min: [x - e[0], y - e[1], zz - e[2]], max: [x + e[0], y + e[1], zz + e[2]], m, tint: o.tint }); }
   };
   // wall running along X (axis 'x') or Z (axis 'z'); openings: {at, w, h, sill} with `at` = centre along the wall
   z.wall = (m, axis, fixed, a0, a1, h, o = {}) => {
@@ -54,6 +57,15 @@ function builder() {
   z.crate = (x, y, zz, s, rot = 0) => { z.box('wood', x, y + s / 2, zz, s, s, s, { rot, tint: 'timber' });
     for (const e of [-1, 1]) z.box('wood', x, y + s / 2 + e * (s / 2 - .05), zz, s + .04, .09, s + .04, { rot, solid: false, tint: 'ochre' }); };
   z.drum = (x, zz, tint = 'blue') => { z.cyl('paint', x, .44, zz, .29, .88, { tint, seg: 20 }); for (const y of [.3, .6, .87]) z.cyl('paint', x, y, zz, .305, .03, { tint, solid: false, seg: 20 }); };
+  // stains, cracks and wear, multiplied over the surface below. n: the way the surface faces; w runs along it, h up it (or along z on the ground)
+  z.decal = (k, n, x, y, zz, w, h, rot = 0) => z.decals.push({ k, n, c: [x, y, zz], w, h, rot });
+  // a distant building: only its outline and rows of windows matter. face: which side has the windows
+  z.block = (x, zz, w, h, d, m, tint, face) => {
+    z.box(m, x, h / 2, zz, w, h, d, { tint, cell: 3 }); z.box('concrete', x, h + .1, zz, w + .5, .2, d + .5, { tint: 'greywash', cell: 4, solid: false });
+    if ((w * 7 + h * 3 | 0) % 2) z.cyl('paint', x + w * .2, h + .9, zz, .7, 1.4, { tint: 'black', solid: false, seg: 12 }); else z.box(m, x - w * .2, h + 1.1, zz, 2.4, 2, 2.4, { tint, cell: 3, solid: false });
+    const along = face === 'z' ? w : d, n = Math.floor((along - 1) / 2.6);
+    for (let y = 1.9; y < h - 1; y += 3.1) for (let i = 0; i < n; i++) { const a = (i - (n - 1) / 2) * 2.6; if (face === 'z') z.box('glass', x + a, y, zz + d / 2, 1.1, 1.35, .04, { solid: false, cell: 2 }); else z.box('glass', x - Math.sign(x) * w / 2, y, zz + a, .04, 1.35, 1.1, { solid: false, cell: 2 }); }
+  };
   return z;
 }
 
@@ -84,6 +96,12 @@ export function rangeLayout() {
   z.crate(-6.6, .06, 4.6, .8, .1); z.crate(-6.5, .86, 4.6, .55, .5); z.crate(-5.6, .06, 4.8, .6, -.2); z.drum(6.8, 4.7, 'red'); z.drum(6.2, 4.8, 'blue');
   z.signs.push({ c: [-3.6, 2.2, 5.46], ry: Math.PI, w: 3.4, h: 1.15, kind: 'rules' }, { c: [3.2, 2.2, 5.46], ry: Math.PI, w: 3.4, h: 1.15, kind: 'title' }, { c: [0, 2.98, -1.22], ry: 0, w: 2.6, h: .4, kind: 'lane', text: 'LANE 03' });
   z.trees.push([-18, -16, 6.4], [19, -24, 7], [-20, -42, 7.5], [18, -52, 6.2], [-17.5, -72, 7], [20, -84, 8], [-14, -118, 7], [2, -121, 8], [13, -119, 7], [-20, 6, 7], [21, 3, 6.5]);
+  // town beyond the range walls
+  z.block(-27, -30, 9, 7.2, 14, 'plaster', 'cream', 'x'); z.block(-28, -58, 10, 9.6, 12, 'brick', 'none', 'x'); z.block(27, -44, 9, 6.6, 16, 'plaster', 'rose', 'x'); z.block(28, -76, 10, 9.4, 13, 'plaster', 'teal', 'x');
+  z.block(-15, -130, 13, 9.8, 9, 'plaster', 'ochre', 'z'); z.block(4, -133, 11, 7.6, 8, 'concrete', 'greywash', 'z'); z.block(19, -129, 12, 10.6, 9, 'brick', 'cream', 'z');
+  for (const s of [-1, 1]) for (let i = 0; i < 9; i++) z.decal('drip', s > 0 ? '-x' : '+x', s * 12.85, 2.3, -5 - i * 12 - (i % 3), 2.6, 1.7);
+  z.decal('stain', 'y', -1.6, .06, 1.2, 1.4, 1, .4); z.decal('stain', 'y', 2.2, .06, 3.4, 1.7, 1.2, 1.9); z.decal('crack', 'y', .6, .06, 2.4, 2.4, 2.4, .8);
+  z.probe = { x0: -8, x1: 8, z0: -4, z1: 6, step: 1 }; z.cuts = [-14]; // light grid for people and weapons; where the scenery is split for culling
   z.bounds = { min: [-7, -.55], max: [7, 5.2] }; z.start = [0, 0, .6]; z.sun = [30, 60];
   return z;
 }
@@ -109,7 +127,7 @@ export function townLayout() {
       for (const w of wins) if (!balcony || Math.abs(w.at - mid) > 1.6) {
         z.box('glass', x + side * .06, y + .95 + .67, w.at, .02, 1.35, 1.1, { solid: false });
         for (let b = -2; b <= 2; b++) z.box('steel', x - side * .1, y + 1.62, w.at + b * .2, .018, 1.32, .018, { solid: false, tint: 'black' });
-        z.box('concrete', x - side * .22, y + 2.42, w.at, .5, .07, 1.4, { solid: false, tint: 'greywash' });
+        z.box('concrete', x - side * .22, y + 2.42, w.at, .5, .07, 1.4, { solid: false, tint: 'greywash' }); z.decal('drip', side > 0 ? '-x' : '+x', x - side * .11, y + .2, w.at, 1.3, 1.4);
       }
       for (const zz of [z0 - .11, z1 + .11]) z.wall(mat, 'x', zz, Math.min(x, back), Math.max(x, back), H, { y, tint });
       z.wall('plaster', 'z', back, z1, z0, H, { y, tint: 'greywash' });
@@ -124,7 +142,7 @@ export function townLayout() {
     for (const px of [x, back]) z.box(mat, px, top + .4, mid, .2, .8, len, { tint });
     for (const zz of [z0 - .1, z1 + .1]) z.box(mat, cx, top + .4, zz, 5, .8, .2, { tint });
     if (o.tank !== false) { z.cyl('paint', cx, top + .85, mid + 1, .62, 1.25, { tint: 'black', solid: false, seg: 20 }); z.cyl('paint', cx, top + 1.55, mid + 1, .62, .18, { r2: .25, tint: 'black', solid: false, seg: 20 }); }
-    z.cyl('paint', x - side * .16, top / 2, z0 - .35, .05, top, { tint: 'greywash', solid: false, seg: 8 });
+    z.cyl('paint', x - side * .16, top / 2, z0 - .35, .05, top, { tint: 'greywash', solid: false, seg: 8 }); z.decal('drip', side > 0 ? '-x' : '+x', x - side * .11, 1.6, z0 - .7, 1.2, 3); if (mat !== 'brick') z.decal('crack', side > 0 ? '-x' : '+x', x - side * .11, 2.2, z1 + .75, 1.3, 1.7);
     for (let i = 0; i < (o.ac || 0); i++) { const zz = z1 + 1 + i * 3.1; z.box('paint', x - side * .3, 2.75 + (i % 2) * 3, zz, .34, .56, .8, { tint: 'white', solid: false }); z.cyl('steel', x - side * .48, 2.75 + (i % 2) * 3, zz, .2, .02, { axis: 'x', tint: 'black', solid: false, seg: 16 }); }
   };
   const door = (at, w = 1.15) => ({ at, w, h: 2.25 }), shop = (at, w = 2.6) => ({ at, w, h: 2.55, frame: 'steel' });
@@ -167,6 +185,17 @@ export function townLayout() {
   z.box('concrete', 0, 1.5, 13.4, 12, 3, .3, { tint: 'greywash' });
   for (const s of [-1, 1]) z.box('plaster', s * 18, 3.2, -36, 6, 6.4, 40, { tint: 'cream', cell: 2 });
 
+  // wear on the road: tyre marks, oil, cracks, covers
+  for (const [x, zz, l] of [[-1.7, 3, 8], [1.6, -5, 9], [-1.5, -19, 9], [1.8, -28, 8], [-1.7, -41, 8]]) z.decal('tyre', 'y', x, .005, zz, 1.9, l);
+  for (const [x, zz, w] of [[-2.6, 1.2, 1.5], [2.3, -8.2, 1.3], [-1, -11, 1.9], [.9, -16.4, 1.2], [2.6, -31, 1.8], [-2.8, -37, 1.6], [.6, 9, 2]]) z.decal('stain', 'y', x, .005, zz, w, w * .8, zz);
+  for (const [x, zz, w] of [[1.9, 1.6, 2.6], [-1.6, -6.6, 3], [1.4, -13, 2.6], [-2.2, -23, 3.2], [1, -35, 3], [-.8, -44, 2.8]]) z.decal('crack', 'y', x, .005, zz, w, w, x + zz);
+  for (const [x, zz] of [[1.1, -2.4], [-1.3, -15.2], [1.2, -40]]) z.decal('cover', 'y', x, .005, zz, .72, .72, zz);
+  for (const [x, zz, w] of [[0, -62.6, 1.8], [-5, -66, 2.4], [5, -65.4, 2.2], [-4.4, -71.6, 2.6], [5.2, -71, 2.4], [0, -70, 1.6]]) { z.decal('stain', 'y', x, .08, zz, w, w * .8, zz); z.decal('crack', 'y', x * .8, .08, zz + 1, w, w, x); }
+  // bulbs in the open shops
+  for (const [s, zz] of [[-1, -7.6], [1, -1.2], [1, -16], [-1, -18], [1, -32.2]]) z.lamps.push([s * (E + 2.4), 3.05, zz]);
+  // the town goes on behind the houses
+  z.block(-27, 4, 9, 9.6, 13, 'plaster', 'rose', 'x'); z.block(27, -2, 9, 8.2, 15, 'brick', 'cream', 'x'); z.block(-13.5, -91, 12, 9.2, 8, 'plaster', 'ochre', 'z'); z.block(1.5, -96, 11, 12.4, 9, 'brick', 'none', 'z'); z.block(15.5, -92, 12, 7.8, 8, 'plaster', 'blue', 'z'); z.block(-29, -58, 10, 8.4, 14, 'concrete', 'greywash', 'x'); z.block(28.5, -60, 10, 10.2, 15, 'plaster', 'teal', 'x');
+
   // --- compound: perimeter wall, courtyard, four rooms off a corridor
   const C = { tint: 'cream' };
   z.wall('concrete', 'x', -52, -11, 11, 2.7, { tint: 'greywash', open: [{ at: 0, w: 3.2, h: 2.7, frame: false }] });
@@ -189,12 +218,13 @@ export function townLayout() {
   table(4.6, -63.4, 1.8, .9); z.box('paint', 8.4, .75, -67.4, .55, 1.4, 1, { tint: 'steel' }); z.crate(7.7, .08, -62.3, .9, .15); z.crate(7.7, .98, -62.3, .5, .5);
   z.box('wood', -7.4, .3, -73.4, 2.1, .3, 1.1, { tint: 'timber' }); z.box('cloth', -7.4, .52, -73.4, 2, .16, 1, { tint: 'blue', solid: false }); z.box('wood', -2.2, .95, -74.4, 1.2, 1.8, .5, { tint: 'timber' });
   table(5.4, -73.6, 1.7, .9); z.box('wood', 8.5, 1, -70, .5, 1.9, 1.6, { tint: 'timber' }); z.drum(2.1, -69.3, 'blue');
-  z.lamps = [[-5, H - .06, -64.5], [5, H - .06, -64.8], [-5, H - .06, -71.5], [5, H - .06, -71.8], [0, H - .06, -64], [0, H - .06, -71]];
+  z.lamps.push(...[[-5, H - .06, -64.5], [5, H - .06, -64.8], [-5, H - .06, -71.5], [5, H - .06, -71.8], [0, H - .06, -64], [0, H - .06, -71]]);
   for (const [x, y, zz] of z.lamps) z.box('lamp', x, y, zz, .12, .05, 1.2, { solid: false });
   // courtyard cover
   z.sandbags(-4.2, -56.4, 2.6, 5); z.crate(4.6, 0, -56.2, 1, .1); z.crate(5.7, 0, -56.4, .8, .4); z.crate(4.7, 1, -56.2, .6, .5); z.drum(-8.6, -59.4, 'olive'); z.drum(-8, -59.6, 'blue'); z.barrier(.6, -48.6, .1); z.sandbags(-3.4, -48.6, 2, 5); z.barrier(7.4, -54, 1.4);
   z.trees.push([-7.6, -54.4, 5.6], [8.6, -58.6, 5], [-13.5, -46, 7.5], [15, -50, 8], [-15, -66, 8], [15.5, -72, 7.5], [-4, -82, 8], [7, -83, 7.5], [-16, -12, 8], [16, -10, 8.5], [-17, 6, 8]);
   z.signs.push({ c: [2.9, 1.75, -51.86], ry: 0, w: 1.9, h: .8, kind: 'warn', text: 'COMPOUND 7' }, { c: [0, 2.35, 13.23], ry: Math.PI, w: 5, h: 1.1, kind: 'title' });
+  z.probe = { x0: -11, x1: 11, z0: -77, z1: 13, step: 1 }; z.cuts = [-15, -49];
   z.bounds = { min: [-10.5, -76.5], max: [10.5, 12.8] };
   z.start = [0, 0, 6.2]; z.startCompound = [0, 0, -46.6]; z.sun = [36, 60];
   return z;
