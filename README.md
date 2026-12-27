@@ -32,7 +32,7 @@ Open the printed `https://` address in each headset. The certificate is self-sig
 
 **Without a headset.** Run `npm run field`, open `https://localhost:8443` on the computer, accept the certificate, and choose **Play on this computer**.
 
-**On the web.** Every change to `main` is published to GitHub Pages at `https://viperhackss.github.io/Trinetra-Training/`, once Pages is switched on: Settings, Pages, Source, **GitHub Actions**. Open the address in the Quest browser. Class sessions still need the field server.
+**On the web.** Every change to `main` is published to GitHub Pages at `https://rockkno01.github.io/Trinetra-Training/`, once Pages is switched on: Settings, Pages, Source, **GitHub Actions**. Open the address in the Quest browser. Class sessions still need the field server.
 
 ## Drills
 
