@@ -26,4 +26,4 @@ test('rounds are counted per weapon and turned into bullet metal', () => {
   const r = summarise([{ t: 1, type: 'shot', hit: null, w: 'CARBINE' }, { t: 2, type: 'shot', hit: null, w: 'CARBINE' }, { t: 3, type: 'shot', hit: null, w: 'SIDEARM' }], {}); assert.deepEqual(r.rounds, { CARBINE: 2, SIDEARM: 1 });
   const s = savedMaterial([r, {}, null]); assert.equal(s.rounds, 3); assert.ok(Math.abs(s.kg - .01545) < 1e-9);
 });
-test('a run stopped at once is not praised', () => { assert.match(summarise([], { drill: 'street' }).notes[0], /Not scored/); });
+test('a run stopped at once is not praised', () => { const r = summarise([], { drill: 'street' }); assert.match(r.notes[0], /Not scored/); assert.equal(r.grade, 'STOPPED'); });

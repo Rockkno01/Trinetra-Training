@@ -45,7 +45,7 @@ export function menuScreen(app) {
 }
 export function resultScreen(app, r) {
   return (p) => {
-    const col = r.grade === 'RETRAIN' ? C.red : r.grade === 'PRACTISE' ? C.saffron : C.teal; p.text(DRILLS[r.drill][0], 60, 84, 40, C.dim, 500); p.text(String(r.score), 54, 262, 200, C.bone, 700); p.text(r.grade, 60, 326, 58, col, 700);
+    const col = r.grade === 'STOPPED' ? C.dim : r.grade === 'RETRAIN' ? C.red : r.grade === 'PRACTISE' ? C.saffron : C.teal; p.text(DRILLS[r.drill][0], 60, 84, 40, C.dim, 500); p.text(r.grade === 'STOPPED' ? '–' : String(r.score), 54, 262, 200, C.bone, 700); p.text(r.grade, 60, 326, 58, col, 700);
     const m = r.drill === 'range' ? [['Targets hit', `${r.targetHits} / ${r.targets}`], ['Accuracy', r.accuracy === null ? 'n/a' : Math.round(r.accuracy * 100) + '%'], ['Reaction', r.reaction === null ? 'n/a' : r.reaction.toFixed(2) + ' s'], ['Split time', r.split === null ? 'n/a' : r.split.toFixed(2) + ' s']] : [['Correct decisions', `${r.right} / ${r.faced}`], ['Accuracy', r.accuracy === null ? 'no shots' : Math.round(r.accuracy * 100) + '%'], ['Reaction', r.reaction === null ? 'n/a' : r.reaction.toFixed(2) + ' s'], ['Times hit', String(r.hurt)], ['Muzzle on protected', r.sweep.toFixed(1) + ' s'], ['Talked down', String(r.counts.deescalated)]];
     m.forEach(([k, v], i) => { const y = 82 + i * 52; p.text(k, 460, y, 34, C.dim); p.text(v, 900, y, 38, C.bone, 600, 'right'); p.g.fillStyle = C.line; p.g.fillRect(460, y + 14, 440, 1); });
     let y = 408; for (const n of r.notes) y = p.wrap(n, 60, y, 840, 36, C.bone, 1.16) + 8;

@@ -2,3 +2,4 @@ node_modules/
 dist/
 .field/
 tests/e2e/shots/
+__pycache__/

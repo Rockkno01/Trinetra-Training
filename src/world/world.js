@@ -26,7 +26,7 @@ export class World {
     const made = await Promise.all([...names.map((n) => pbr(n)), pbr('corrugated', { metalness: .35, side: THREE.DoubleSide }), pbr('gunmetal', { metalness: .6 }), T('leaves', true, false)]);
     this.mats = Object.fromEntries([...names, 'corrugated', 'steel'].map((n, i) => [n, made[i]]));
     this.gun = { color: made[7].map, normal: made[7].normalMap, rough: made[7].roughnessMap };
-    this.mats.asphalt.color.setScalar(1.55); this.mats.paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .55, normalMap: this.mats.concrete.normalMap, normalScale: new THREE.Vector2(.25, .25) });
+    this.mats.asphalt.color.setRGB(1.42, 1.32, 1.18); this.mats.paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .55, normalMap: this.mats.concrete.normalMap, normalScale: new THREE.Vector2(.25, .25) });
     this.mats.cloth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95 });
     this.mats.glass = new THREE.MeshStandardMaterial({ color: 0x0d1417, roughness: .08, metalness: .2, vertexColors: true });
     this.mats.lamp = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff0d0, emissiveIntensity: 2.4 });
@@ -41,7 +41,9 @@ export class World {
     const roof = new THREE.Group(); group.add(roof);
     for (const m of keys) {
       const g = mesh[m], n = g.p.length / 3, col = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) { const a = ao ? .2 + .8 * (ao[off + i] / 255) ** 1.15 : .9, inside = 1 - a; for (let c = 0; c < 3; c++) col[i * 3 + c] = g.t[i * 3 + c] * a * (1 + inside * [.12, .03, -.1][c]); }
+      // slow drift in tone across metres of wall and road hides the texture repeat
+      const drift = (x, y, z) => .5 + .5 * Math.sin(x * .73 + 1.7 * Math.sin(z * .41 + y * .6)) * Math.sin(z * .57 + y * .9 + 1.3 * Math.sin(x * .37));
+      for (let i = 0; i < n; i++) { const wear = .84 + .24 * drift(g.p[i * 3], g.p[i * 3 + 1], g.p[i * 3 + 2]), foot = Math.min(1, .8 + Math.max(0, g.p[i * 3 + 1]) * .5), a = ao ? .2 + .8 * (ao[off + i] / 255) ** 1.15 : .9, inside = 1 - a; for (let c = 0; c < 3; c++) col[i * 3 + c] = g.t[i * 3 + c] * a * wear * (Math.abs(g.n[i * 3 + 1]) < .5 ? foot : 1) * (1 + inside * [.12, .03, -.1][c]); }
       off += n;
       const make = (idx, parent) => { if (!idx.length) return; const b = new THREE.BufferGeometry(); b.setAttribute('position', P); b.setAttribute('normal', N); b.setAttribute('uv', U); b.setAttribute('color', C); b.setIndex(idx); b.computeBoundingSphere();
         const o = new THREE.Mesh(b, this.mats[m]); o.castShadow = !['asphalt', 'glass', 'lamp'].includes(m); o.receiveShadow = true; o.matrixAutoUpdate = false; parent.add(o); };

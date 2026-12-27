@@ -50,11 +50,13 @@ def concrete():
 
 def plaster():
     g = np.random.default_rng(2); big, mid, fine = noise(g, 2.4, 1, 20), noise(g, 1.7, 4, 200), noise(g, .5, 60, 512)
-    streak = noise(g, 1.6, 2, 400, aniso=(1, 7)); peel = ss(.80, .83, noise(g, 1.9, 2, 160)); ck = cracks(g, .006) * .5 * ss(.5,.7,big)
-    paint = mix(flat('e6dccb'), flat('d8ccb6'), big) * (.95 + .1 * fine)[..., None]
-    paint = mix(paint, flat('8d7d66'), ss(.55, 1, streak) * .38)
-    c = mix(paint, mix(flat('a39884'), flat('8b8070'), mid), peel) * (1 - .45 * ck)[..., None]
-    return save('plaster', c, .6 + .06 * mid + .04 * fine - .22 * peel - .3 * ck, .82 + .12 * mid, 8)
+    trowel = noise(g, 1.5, 3, 260, aniso=(1, .35)); streak = noise(g, 1.6, 2, 400, aniso=(1, 7)); ck = cracks(g, .005) * ss(.45, .7, big)
+    # limewash wears thin first, and only the most worn spots lose the skim coat, so no blotch stands out when the tile repeats
+    wear = .6 * noise(g, 1.9, 3, 200) + .25 * mid + .15 * fine; thin = ss(.50, .78, wear); peel = ss(.725, .745, wear)
+    paint = mix(flat('ddd2bf'), flat('cfc2ab'), big) * (.90 + .10 * fine + .10 * trowel)[..., None]
+    paint = mix(paint, flat('9a8a72'), ss(.5, 1, streak) * .34); paint = mix(paint, flat('b9ab95'), thin * .55)
+    c = mix(paint, mix(flat('a3937c'), flat('8f806b'), mid), peel) * (1 - .4 * ck)[..., None]
+    return save('plaster', c, .6 + .05 * mid + .07 * trowel + .04 * fine - .10 * peel - .25 * ck, .84 + .10 * mid, 7)
 
 def brick():
     g = np.random.default_rng(3); rows, cols = 16, 6; fine, mid, big = noise(g, .6, 40, 512), noise(g, 1.6, 4, 200), noise(g, 2.4, 1, 10)
@@ -69,11 +71,11 @@ def brick():
     return save('brick', c, .25 + m * (.42 + .1 * tone) + .1 * mid * m + .05 * fine, .88 - .1 * m * tone, 9)
 
 def asphalt():
-    g = np.random.default_rng(4); big, mid = noise(g, 2.4, 1, 14), noise(g, 1.5, 6, 200); st = noise(g, .1, 110, 330); fine = noise(g, .3, 100, 512)
-    stones = ss(.52, .8, st); ck = cracks(g, .006) * ss(.5, .75, big) * .7; patch = ss(.68, .7, noise(g, 2.6, 1, 8))
-    c = mix(flat('3a3936'), flat('55524c'), big); c = mix(c, flat('8a857b'), stones * .5 * (1 - .6 * patch)); c = mix(c, flat('8b7c63'), ss(.55, .95, mid) * .32)
-    c = c * (1 - .13 * patch)[..., None] * (1 - .6 * ck)[..., None] * (.9 + .2 * fine)[..., None]
-    return save('asphalt', c, .4 + .22 * stones + .05 * fine - .5 * ck + .06 * patch, .9 - .12 * patch, 6)
+    g = np.random.default_rng(4); big, mid = noise(g, 2.0, 2, 24), noise(g, 1.5, 6, 200); st = noise(g, .1, 150, 420); fine = noise(g, .3, 100, 512)
+    stones = ss(.55, .85, st); ck = cracks(g, .004) * ss(.5, .75, big) * .7; dust = ss(.45, .9, .6 * big + .4 * mid)
+    c = mix(flat('4a4640'), flat('5c564d'), big); c = mix(c, flat('948b7c'), stones * .42); c = mix(c, flat('94836a'), dust * .42)
+    c = c * (1 - .55 * ck)[..., None] * (.9 + .2 * fine)[..., None]
+    return save('asphalt', c, .4 + .16 * stones + .05 * fine - .4 * ck, .93 - .06 * stones, 5)
 
 def dirt():
     g = np.random.default_rng(5); big, mid, fine = noise(g, 2.3, 1, 16), noise(g, 1.5, 6, 260), noise(g, .3, 90, 512)
