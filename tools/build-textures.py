@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Procedural, tileable PBR materials for the training areas (needs numpy + Pillow). Output: public/textures."""
+"""Procedural, tileable PBR materials for the training areas (needs numpy + Pillow). Output: public/textures.
+The app now ships photo scans for most of these (tools/fetch-scans.py). Run that after this script, or it will replace the scans."""
 import os, sys
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np

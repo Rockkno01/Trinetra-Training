@@ -13,12 +13,12 @@ export class World {
     this.renderer = renderer; this.scene = scene; this.zones = {}; this.loadTex = loadTex; this.mats = null; this.shadowClock = 0;
     this.sun = new THREE.DirectionalLight(0xffdcae, 4.3); this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -.0004; this.sun.shadow.normalBias = .035; this.sun.shadow.radius = 2; scene.add(this.sun, this.sun.target);
-    this.sunDir = V3(.52, .56, .64).normalize();
+    this.sunDir = V3(.52, .84, .64).normalize();
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
     scene.fog = new THREE.FogExp2(0xcdb594, .0052);
   }
   async load() {
-    const sky = buildSky(this.renderer, this.sunDir, +new URLSearchParams(location.search).get('sky') || 1024); this.scene.background = sky.background; this.scene.environment = sky.environment; this.scene.environmentIntensity = .82;
+    const sky = buildSky(this.renderer, this.sunDir, await this.loadTex('textures/sky.webp'), +new URLSearchParams(location.search).get('sky') || 1024); this.scene.background = sky.background; this.scene.environment = sky.environment; this.scene.environmentIntensity = .82;
     const T = async (n, srgb, rep = true) => { const t = await this.loadTex(`textures/${n}.webp`); if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8; return t; };
     const pbr = async (n, o = {}) => { const [map, normalMap, roughnessMap] = await Promise.all([T(n + '_c', true), T(n + '_n'), T(n + '_r')]); const s = NSCALE[n] || 1;
       return new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap, normalScale: new THREE.Vector2(s, s), metalness: 0, vertexColors: true, ...o }); };
@@ -26,7 +26,7 @@ export class World {
     const made = await Promise.all([...names.map((n) => pbr(n)), pbr('corrugated', { metalness: .35, side: THREE.DoubleSide }), pbr('gunmetal', { metalness: .6 }), T('leaves', true, false)]);
     this.mats = Object.fromEntries([...names, 'corrugated', 'steel'].map((n, i) => [n, made[i]]));
     this.gun = { color: made[7].map, normal: made[7].normalMap, rough: made[7].roughnessMap };
-    this.mats.asphalt.color.setRGB(1.42, 1.32, 1.18); this.mats.paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .55, normalMap: this.mats.concrete.normalMap, normalScale: new THREE.Vector2(.25, .25) });
+    this.mats.asphalt.color.setRGB(1.15, 1.1, 1.04); this.mats.paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .55, normalMap: this.mats.concrete.normalMap, normalScale: new THREE.Vector2(.25, .25) });
     this.mats.cloth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95 });
     this.mats.glass = new THREE.MeshStandardMaterial({ color: 0x0d1417, roughness: .08, metalness: .2, vertexColors: true });
     this.mats.lamp = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff0d0, emissiveIntensity: 2.4 });
