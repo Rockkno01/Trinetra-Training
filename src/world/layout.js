@@ -8,11 +8,11 @@ export const SUN = [.52, .84, .64].map((x) => x / Math.hypot(.52, .84, .64));
 export const TINT = {
   none: [1, 1, 1], cream: [1, .95, .84], ochre: [1, .78, .47], teal: [.60, .84, .80], rose: [.98, .72, .62], blue: [.60, .74, .92], white: [1, 1, 1],
   dark: [.32, .32, .33], olive: [.42, .45, .30], steel: [.42, .44, .46], black: [.09, .09, .10], safety: [1, .55, .09], red: [.66, .14, .09],
-  hazard: [.92, .70, .12], timber: [.86, .80, .72], sack: [.98, .88, .68], greywash: [.72, .72, .70],
+  hazard: [.92, .70, .12], timber: [.86, .80, .72], sack: [.98, .88, .68], green: [.20, .42, .24], amber: [.50, .27, .09], greywash: [.72, .72, .70],
 };
 
 function builder() {
-  const z = { boxes: [], shapes: [], signs: [], trees: [], colliders: [], floors: [], decals: [], lamps: [], extras: [] };
+  const z = { boxes: [], shapes: [], signs: [], trees: [], colliders: [], floors: [], decals: [], lamps: [], extras: [], loose: [] };
   // solid: stops sight and people, and bullets unless they can punch through.   rot: yaw for props (people collide with its AABB)
   z.box = (m, cx, cy, cz, w, h, d, o = {}) => {
     const b = { m, c: [cx, cy, cz], s: [w, h, d], tint: o.tint || 'none', rot: o.rot || 0, cell: o.cell };
@@ -28,6 +28,8 @@ function builder() {
     z.shapes.push({ kind: 'cyl', m, c: [x, y, zz], r, r2: o.r2 ?? r, h, axis: o.axis || 'y', tint: o.tint || 'none', seg: o.seg || 14 });
     if (o.solid === 'shots') z.extras.push({ min: [x - r, y - h / 2, zz - r], max: [x + r, y + h / 2, zz + r], m, tint: o.tint, shape: { r, x, z: zz } }); else if (o.solid !== false) { const e = o.axis === 'x' ? [h / 2, r, r] : o.axis === 'z' ? [r, r, h / 2] : [r, h / 2, r]; z.colliders.push({ min: [x - e[0], y - e[1], zz - e[2]], max: [x + e[0], y + e[1], zz + e[2]], m, tint: o.tint, shape: (o.axis || 'y') === 'y' ? { r, x, z: zz } : undefined }); }
   };
+  // something loose standing on a surface at height y: can, bottle, box or fruit (see props.js). Not baked, so moving one needs no new bake
+  z.prop = (kind, x, y, zz, tint = 'white', yaw = 0) => z.loose.push({ kind, at: [x, y, zz], tint, yaw });
   // wall running along X (axis 'x') or Z (axis 'z'); openings: {at, w, h, sill} with `at` = centre along the wall
   z.wall = (m, axis, fixed, a0, a1, h, o = {}) => {
     const t = o.t ?? .22, y0 = o.y ?? 0, ops = [...(o.open || [])].sort((p, q) => p.at - q.at);
@@ -102,6 +104,9 @@ export function rangeLayout() {
   z.block(-15, -130, 13, 9.8, 9, 'plaster', 'ochre', 'z'); z.block(4, -133, 11, 7.6, 8, 'concrete', 'greywash', 'z'); z.block(19, -129, 12, 10.6, 9, 'brick', 'cream', 'z');
   for (const s of [-1, 1]) for (let i = 0; i < 9; i++) z.decal('drip', s > 0 ? '-x' : '+x', s * 12.85, 2.3, -5 - i * 12 - (i % 3), 2.6, 1.7);
   z.decal('stain', 'y', -1.6, .06, 1.2, 1.4, 1, .4); z.decal('stain', 'y', 2.2, .06, 3.4, 1.7, 1.2, 1.9); z.decal('crack', 'y', .6, .06, 2.4, 2.4, 2.4, .8);
+  z.box('wood', 6.4, .8, -12, 1.8, .05, .5, { tint: 'timber' }); for (const s of [-.75, .75]) z.box('steel', 6.4 + s, .39, -12, .06, .78, .42, { tint: 'steel', solid: false }); // things to knock over
+  ['can', 'bottle', 'can', 'box', 'bottle', 'can'].forEach((k, i) => z.prop(k, 5.68 + i * .27 + (i > 3 ? .06 : 0), .825, -12, ['red', 'green', 'blue', 'white', 'amber', 'hazard'][i], i * .3));
+  z.prop('can', -2.8, 1.01, -.8, 'red'); z.prop('can', -2.66, 1.01, -.7, 'olive'); z.prop('box', -1.95, 1.01, -.72, 'white', .3); z.prop('bottle', 4.4, 1.01, -.8, 'green'); z.prop('box', 5.1, 1.01, -.7, 'white', -.2);
   z.probe = { x0: -8, x1: 8, z0: -4, z1: 6, step: 1 }; z.cuts = [-14]; // light grid for people and weapons; where the scenery is split for culling
   z.bounds = { min: [-7, -.55], max: [7, 5.2] }; z.start = [0, 0, .6]; z.sun = [30, 60];
   return z;
@@ -177,7 +182,7 @@ export function townLayout() {
   z.crate(3.3, 0, -9.4, .9, .2); z.crate(3.2, .9, -9.35, .6, .6); z.crate(2.5, 0, -9.9, .55, -.3); z.crate(-3.4, 0, -27, 1, .1); z.crate(-3.3, 0, -28.2, .7, .4); z.crate(3, 0, -38, .95, .3);
   z.drum(-3.3, -21, 'blue'); z.drum(-2.75, -21.4, 'red'); z.drum(3.4, -29.6, 'olive'); z.drum(-3.5, -4.9, 'olive'); z.drum(3.2, -47.8, 'red');
   const cart = (x, zz, r) => { z.box('wood', x, .82, zz, 1.1, .08, 1.9, { rot: r, tint: 'timber' }); for (const s of [-1, 1]) z.cyl('steel', x + s * .62, .42, zz, .42, .06, { axis: 'x', tint: 'black', solid: false, seg: 22 });
-    for (let i = 0; i < 10; i++) z.shapes.push({ kind: 'ball', m: 'paint', c: [x - .35 + (i % 4) * .22, .95, zz - .6 + (i / 4 | 0) * .24], r: .11, tint: ['safety', 'red', 'hazard'][i % 3] }); };
+    for (let i = 0; i < 10; i++) z.prop('fruit', x - .35 + (i % 4) * .23, .86, zz - .6 + (i / 4 | 0) * .24, ['safety', 'red', 'hazard'][i % 3], i); };
   cart(-3.1, -15.4, 0); cart(3.1, -24, 0);
   for (const [x, zz] of [[-4.2, -1], [4.2, -13], [-4.2, -24], [4.2, -36]]) { z.cyl('concrete', x, 3.6, zz, .11, 7.2, { r2: .08, tint: 'greywash', seg: 10 }); z.box('steel', x, 6.7, zz, 1.5, .08, .08, { solid: false, tint: 'steel' }); }
   z.wires = [[-4.2, 6.74, -1, 4.2, 6.74, -13], [4.2, 6.74, -13, -4.2, 6.74, -24], [-4.2, 6.74, -24, 4.2, 6.74, -36], [-4.8, 6.74, -1, -5.6, 5.6, -8], [4.8, 6.74, -13, 5.6, 5.4, -20], [-4.2, 6.74, -1, 4.2, 6.7, 12], [4.2, 6.74, -36, 0, 5, -60]];
@@ -225,6 +230,10 @@ export function townLayout() {
   z.sandbags(-4.2, -56.4, 2.6, 5); z.crate(4.6, 0, -56.2, 1, .1); z.crate(5.7, 0, -56.4, .8, .4); z.crate(4.7, 1, -56.2, .6, .5); z.drum(-8.6, -59.4, 'olive'); z.drum(-8, -59.6, 'blue'); z.barrier(.6, -48.6, .1); z.sandbags(-3.4, -48.6, 2, 5); z.barrier(7.4, -54, 1.4);
   z.trees.push([-7.6, -54.4, 5.6], [8.6, -58.6, 5], [-13.5, -46, 7.5], [15, -50, 8], [-15, -66, 8], [15.5, -72, 7.5], [-4, -82, 8], [7, -83, 7.5], [-16, -12, 8], [16, -10, 8.5], [-17, 6, 8]);
   z.signs.push({ c: [2.9, 1.75, -51.86], ry: 0, w: 1.9, h: .8, kind: 'warn', text: 'COMPOUND 7' }, { c: [0, 2.35, 13.23], ry: Math.PI, w: 5, h: 1.1, kind: 'title' });
+  // loose things on counters, tables, crates and barriers
+  for (const [s, zz] of [[-1, -7.6], [1, -1.2], [1, -16], [-1, -18], [1, -32.2]]) { const x = s * (E + 1.5); z.prop('can', x, 1.12, zz + .2, 'red'); z.prop('can', x + .1, 1.12, zz + .34, 'blue'); z.prop('bottle', x - .05, 1.12, zz + .52, 'amber'); z.prop('bottle', x + .1, 1.12, zz + .64, 'green'); z.prop('box', x, 1.12, zz + 1.05, 'white', .2 * s); }
+  for (const [x, y, zz] of [[-5.6, .785, -64.4], [4.6, .785, -63.4], [5.4, .785, -73.6]]) { z.prop('bottle', x - .5, y, zz + .1, 'amber'); z.prop('can', x - .1, y, zz - .2, 'red'); z.prop('can', x + .1, y, zz + .15, 'white'); z.prop('box', x + .5, y, zz, 'white', .4); }
+  z.prop('can', 1.5, .81, 4.3, 'red'); z.prop('can', .7, .81, 4.3, 'blue'); z.prop('bottle', -1.4, .81, 4.3, 'green'); z.prop('can', 3.1, 1.5, -9.4, 'hazard'); z.prop('bottle', 3.3, 1.5, -9.25, 'amber'); z.prop('box', -3.4, 1, -27.1, 'white', .5); z.prop('bottle', -3.15, 1, -26.8, 'green'); z.prop('can', 2.9, .95, -38, 'red'); z.prop('can', 3.1, .95, -37.9, 'white'); z.prop('can', -2.75, .88, -21.4, 'white'); z.prop('can', 4.65, 1.6, -56.2, 'red'); z.prop('bottle', 4.8, 1.6, -56.1, 'amber');
   z.probe = { x0: -11, x1: 11, z0: -77, z1: 13, step: 1 }; z.cuts = [-15, -49];
   z.bounds = { min: [-10.5, -76.5], max: [10.5, 12.8] };
   z.start = [0, 0, 6.2]; z.startCompound = [0, 0, -46.6]; z.sun = [36, 60];

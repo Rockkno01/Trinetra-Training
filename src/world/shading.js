@@ -32,4 +32,9 @@ export function probed(m, light) {
   m.onBeforeCompile = (s) => { s.uniforms.uLight = { value: light }; s.fragmentShader = swap(swap(s.fragmentShader, '#include <common>', '#include <common>\nuniform vec4 uLight;'), '#include <lights_fragment_maps>', apply('uLight', 2)); };
   m.customProgramCacheKey = () => 'probed'; return m;
 }
+// the same for instanced things, each with its own light
+export function probedEach(m) {
+  m.onBeforeCompile = (s) => { s.vertexShader = swap(swap(s.vertexShader, '#include <common>', '#include <common>\nattribute vec4 aLight; varying vec4 vLight;'), '#include <begin_vertex>', '#include <begin_vertex>\nvLight = aLight;'); s.fragmentShader = swap(swap(s.fragmentShader, '#include <common>', '#include <common>\nvarying vec4 vLight;'), '#include <lights_fragment_maps>', apply('vLight', 1.25)); };
+  m.customProgramCacheKey = () => 'probedEach'; return m;
+}
 export const openLight = () => new THREE.Vector4(.35, .28, .2, .9);

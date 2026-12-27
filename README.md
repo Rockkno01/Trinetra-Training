@@ -64,6 +64,10 @@ Left-handed users can swap hands in the menu.
 
 Rounds take time to arrive, slow down and drop. Concrete, brick, plaster and earth stop them; wooden crates, drums and sheet metal hide you but do not always stop a round. A carbine round can pass through one person into the next, and that counts against the trainee. A shot is judged by what the person was doing when the trigger was pulled. Rounds that skip off a hard surface are shown and heard but never hurt anyone. The values are in `src/weapons/ballistics.js` and are tuned for training, not measured.
 
+## Physics
+
+Casings, magazines and dropped weapons tumble and settle on whatever is under them. Tins, bottles, boxes and fruit fall over, roll or break when hit, and go back to their places for each run. People fall according to where and from which side they were hit, and never into a wall. There is no blood. The physics is our own small module, `src/core/physics.js`. Loose things are listed with `z.prop` in `src/world/layout.js`.
+
 ## Reloading
 
 Choose it in the menu, or in the instructor console for a whole class.

@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { V3, clamp, damp, ease, rayCapsule } from '../core/math.js';
-import { probed, openLight } from '../world/shading.js';
-const Q = () => new THREE.Quaternion(), UP = V3(0, 1, 0);
+import { probed, openLight } from '../world/shading.js'; import { solid } from '../core/physics.js';
+const Q = () => new THREE.Quaternion(), UP = V3(0, 1, 0), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), MASS = { rifle: 3.2, pistol: .9, phone: .2, drill: 1.6 };
+// how someone goes down for each part hit. T: seconds to reach the ground; sag: how far the knees go first
+const FALL = { head: { T: .5, sag: .26 }, chest: { T: .62, sag: .3 }, body: { T: .85, sag: .46 }, limb: { T: .8, sag: .4 } };
 export const PEOPLE = { soldier: {}, officer: {}, worker: {}, man_a: {}, man_b: {}, man_c: {}, man_d: {}, woman_a: { f: 1 }, woman_b: { f: 1 }, business_f: { f: 1 } };
 export const PUBLIC = ['worker', 'man_a', 'man_b', 'man_c', 'man_d', 'woman_a', 'woman_b', 'business_f'];
 
@@ -14,14 +16,14 @@ export const BEHAVIOUR = {
 };
 
 export class Subject {
-  constructor(id, person, proto, clips, props, scene) {
-    this.id = id; this.person = person; this.root = new THREE.Group(); this.body = clone(proto); this.root.add(this.body); this.scene = scene; scene.add(this.root); this.fem = !!PEOPLE[person].f; this.B = {}; this.light = openLight(); this.root.updateMatrixWorld(true);
+  constructor(id, person, proto, clips, props, scene, physics) {
+    this.id = id; this.physics = physics; this.person = person; this.root = new THREE.Group(); this.body = clone(proto); this.root.add(this.body); this.scene = scene; scene.add(this.root); this.fem = !!PEOPLE[person].f; this.B = {}; this.light = openLight(); this.root.updateMatrixWorld(true);
     this.body.traverse((o) => { if (o.isSkinnedMesh) { o.castShadow = o.receiveShadow = true; for (const m of [].concat(o.material)) probed(m, this.light);
       // a fixed bubble around the person, wide enough for a fall, lets the renderer skip anyone out of view
       const inv = o.matrixWorld.clone().invert(); o.boundingSphere = new THREE.Sphere(V3(0, .95, 0), 2.3).applyMatrix4(inv); } if (/^Bip01/.test(o.name)) this.B[o.name.replace('Bip01_', '')] = o; });
-    this.mix = new THREE.AnimationMixer(this.body); this.act = {}; this.clips = clips; this.props = {}; for (const k of ['rifle', 'pistol', 'phone', 'drill']) { const p = props[k].clone(); p.traverse((o) => { if (o.isMesh) o.material = probed(o.material.clone(), this.light); }); p.visible = false; scene.add(p); this.props[k] = p; } this.#fingers(); this.reset();
+    this.mix = new THREE.AnimationMixer(this.body); this.act = {}; this.clips = clips; this.props = {}; for (const k of ['rifle', 'pistol', 'phone', 'drill']) { const p = props[k].clone(); p.traverse((o) => { if (o.isMesh) o.material = probed(o.material.clone(), this.light); }); p.visible = false; this.props[k] = p; (this.solids ||= {})[k] = solid(p, { mass: MASS[k], e: .15, mu: .55, roll: 3, hit: (b, v) => this.onClatter?.(b.x, v, k) }); scene.add(p); } this.#fingers(); this.reset();
   }
-  reset() { Object.assign(this, { active: false, state: 'off', t: 0, aim: 0, raise: 0, hands: 0, low: 0, down: 0, armed: false, threat: false, resolved: false, outcome: null, wait: 0, shots: 0, nextShot: 0, commanded: false, speed: 0, fade: 0, hitsTaken: 0, item: null, alert: false, t2: 0, cT: 0, onset: 0, kickT: 0, losT: 0, los: false, passed: false, spot: null }); this.root.visible = false; for (const p of Object.values(this.props)) { p.visible = false; } this.loose = null; }
+  reset() { Object.assign(this, { active: false, state: 'off', t: 0, aim: 0, raise: 0, hands: 0, low: 0, down: 0, armed: false, threat: false, resolved: false, outcome: null, wait: 0, shots: 0, nextShot: 0, commanded: false, speed: 0, fade: 0, hitsTaken: 0, item: null, alert: false, t2: 0, cT: 0, onset: 0, kickT: 0, losT: 0, los: false, passed: false, spot: null, jolt: null, how: null }); for (const b of Object.values(this.solids)) this.physics.remove(b); this.root.visible = false; for (const p of Object.values(this.props)) { p.visible = false; } this.loose = null; }
   #fingers() { const w = (n) => this.B[n].getWorldPosition(V3()); this.body.updateMatrixWorld(true); this.curl = []; for (const S of ['L', 'R']) { const f = w(`${S}_Finger2`).sub(w(`${S}_Hand`)).normalize(), u = w(`${S}_Finger1`).sub(w(`${S}_Finger4`)).normalize(), palm = V3().crossVectors(f, u).multiplyScalar(S === 'R' ? -1 : 1), ax = V3().crossVectors(f, palm).normalize();
     for (let i = 1; i <= 4; i++) for (const j of ['', '1', '2']) { const b = this.B[`${S}_Finger${i}${j}`]; if (b) this.curl.push({ b, S, q: b.quaternion.clone(), ax: ax.clone().applyQuaternion(b.getWorldQuaternion(Q()).invert()), k: i === 1 && S === 'R' ? .5 : 1 }); } } }
   clip(name, fade = .3, rate = 1) { const n = this.fem && this.clips['f_' + name] ? 'f_' + name : name; if (this.playing === n) return; const a = (this.act[n] ||= this.mix.clipAction(this.clips[n])); a.reset().setEffectiveTimeScale(rate).play(); a.time = Math.random() * a.getClip().duration; if (this.playing) a.crossFadeFrom(this.act[this.playing], fade, false); this.playing = n; }
@@ -33,16 +35,29 @@ export class Subject {
   say(text) { this.onSay?.(this, text); }
   // the trainee issued a verbal command
   command() { if (!this.active || this.down || this.state !== 'hold' || this.commanded) return; this.commanded = true; this.cT = .5 + Math.random() * .5; }
-  drop() { if (!this.item) return; this.loose = { p: this.props[this.item], v: V3((Math.random() - .5) * .6, .4, (Math.random() - .5) * .6) }; this.item = null; this.armed = false; }
-  hit(zone) { if (this.down) return; this.hitsTaken++; if (zone === 'limb' && this.hitsTaken < 2) { this.aim *= .2; this.t2 = 0; return 'wounded'; } this.down = .001; this.threat = false; this.state = 'down'; this.fallYaw = (Math.random() - .5) * 1.2; this.drop(); return 'down'; }
+  // let go of whatever they hold; a hit throws it the way the round was going
+  drop(d) { if (!this.item) return; const p = this.props[this.item], b = this.solids[this.item], j = () => Math.random() - .5; b.from(p.getWorldPosition(V3()), p.getWorldQuaternion(Q()), V3(j() * .6, .4, j() * .6).addScaledVector(d || V3(), .9), V3(j() * 5, j() * 4, j() * 5)); this.physics.add(b); this.loose = this.item; this.item = null; this.armed = false; }
+  // d: the way the round was going. part, side: which limb. room(dir): how far there is to fall that way
+  hit(zone, { d = V3(0, 0, -1), part, side = 0, room } = {}) {
+    if (this.down) return; this.hitsTaken++; this.jolt = { t: 0, ax: V3().crossVectors(UP, d).normalize(), s: zone === 'limb' ? .3 : .5 }; if (zone === 'limb' && this.hitsTaken < 2) { this.aim *= .2; this.t2 = 0; return 'wounded'; }
+    this.down = .001; this.threat = false; this.state = 'down'; this.#plan(zone, d, part, side, room); this.drop(d); return 'down';
+  }
+  // Which way they go down: with the round, except that a hit to the stomach folds them over and a leg gives way on its own side.
+  // If a wall or a drop is in the way they fall where there is room.
+  #plan(zone, d, part, side, room) {
+    const f = V3(Math.sin(this.yaw), 0, Math.cos(this.yaw)), r = V3(-f.z, 0, f.x), away = d.clone().setY(0); if (away.lengthSq() < 1e-4) away.copy(f).negate(); away.normalize(); const facing = away.dot(f) < -.3;
+    const want = zone === 'body' && facing ? f.clone() : part === 'leg' ? r.clone().multiplyScalar(side).addScaledVector(away, .4) : away.clone(), base = Math.atan2(want.x, want.z) + (Math.random() - .5) * .5; let ang = base, most = -1;
+    for (const o of [0, .6, -.6, 1.2, -1.2, 1.9, -1.9, 2.6, -2.6, Math.PI]) { const n = room ? room(V3(Math.sin(base + o), 0, Math.cos(base + o))) : 9; if (n > most + .01) { most = n; ang = base + o; } if (n >= 1.85) break; }
+    const th = wrap(ang - this.yaw), back = wrap(th + Math.PI), onBack = Math.abs(back) < 1.8, j = Math.random; this.how = { ...FALL[zone], dir: V3(Math.sin(th), 0, Math.cos(th)), ax: V3(Math.cos(th), 0, -Math.sin(th)), spin: onBack ? back : th, onBack, arm: [.25 + j() * 1.1, .25 + j() * 1.1], elbow: [.15 + j() * .8, .15 + j() * .8], leg: [.05 + j() * .28, .05 + j() * .28], head: (j() < .5 ? -1 : 1) * (.5 + j() * .5) };
+  }
   get lethal() { return this.active && !this.down && this.armed && !this.friendly && this.threat; }
   head(o = V3()) { return this.B.Head.getWorldPosition(o); }
   // swept capsules on the live skeleton
   raycast(o, d) {
     if (!this.active || !this.root.visible || this.down > .6) return null; const w = (n) => this.B[n].getWorldPosition(V3()); const c = this.root.position, dx = c.x - o.x, dz = c.z - o.z, along = dx * d.x + dz * d.z; if (along < 0 && Math.hypot(dx, dz) > 1.5) return null; if (Math.abs(dx * d.z - dz * d.x) > 1.6 * Math.hypot(d.x, d.z) + .1) return null;
-    let best = null; const t = (zone, a, b, r) => { const s = rayCapsule(o, d, a, b, r); if (s >= 0 && (!best || s < best.dist)) best = { dist: s, zone, subject: this }; };
+    let best = null; const t = (zone, a, b, r, x) => { const s = rayCapsule(o, d, a, b, r); if (s >= 0 && (!best || s < best.dist)) best = { dist: s, zone, subject: this, ...x }; };
     const h = w('Head'), top = h.clone().add(V3(0, .13, 0)); t('head', h, top, .105); t('chest', w('Spine1'), w('Neck'), .175); t('body', w('Pelvis'), w('Spine1'), .165);
-    for (const s of ['L', 'R']) { t('limb', w(`${s}_UpperArm`), w(`${s}_Forearm`), .06); t('limb', w(`${s}_Forearm`), w(`${s}_Hand`), .05); t('limb', w(`${s}_Thigh`), w(`${s}_Calf`), .085); t('limb', w(`${s}_Calf`), w(`${s}_Foot`), .065); } return best;
+    for (const s of ['L', 'R']) { const side = s === 'R' ? 1 : -1, arm = { part: 'arm', side }, leg = { part: 'leg', side }; t('limb', w(`${s}_UpperArm`), w(`${s}_Forearm`), .06, arm); t('limb', w(`${s}_Forearm`), w(`${s}_Hand`), .05, arm); t('limb', w(`${s}_Thigh`), w(`${s}_Calf`), .085, leg); t('limb', w(`${s}_Calf`), w(`${s}_Foot`), .065, leg); } return best;
   }
   update(dt, env) { // env: {eye:Vector3, sees(subject)->bool, fire(subject, origin, dir), event(type, data)}
     if (!this.active) return; this.t += dt; const R = this.root, eye = env.eye; let face = null;
@@ -59,12 +74,19 @@ export class Subject {
       }
     } else if (this.state === 'yield') { face = Math.atan2(eye.x - R.position.x, eye.z - R.position.z); this.hands = Math.min(1, this.hands + dt * 2.4); this.low = damp(this.low, 0, 8, dt); this.aim = damp(this.aim, 0, 8, dt); }
     if (this.down) this.#fall(dt, env); else if (face !== null) { let d = face - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); this.yaw += clamp(d, -dt * 5.5, dt * 5.5); R.rotation.y = this.yaw; }
-    this.kickT = Math.max(0, (this.kickT || 0) - dt); this.mix.update(dt); R.updateMatrixWorld(true); this.#arms(eye); this.#loose(dt);
+    this.kickT = Math.max(0, (this.kickT || 0) - dt); this.mix.update(dt); R.updateMatrixWorld(true); this.#jolted(dt); if (this.down) this.#limp(); this.#arms(eye); if (this.loose) { const p = this.props[this.loose]; this.solids[this.loose].origin(p.position, p.quaternion); }
   }
   leave() { if (!this.active || this.down || !this.o.from) { return false; } this.exit = V3(this.o.from[0], this.y, this.o.from[1]); this.state = 'leave'; this.threat = false; this.clip('walk'); return true; }
-  #fall(dt, env) { const was = this.down; this.down += dt; const t = this.down, k = ease(t / .42), f = clamp((t - .16) / .62, 0, 1), a = f * f * (1.55 - .0); if (was < .02) this.clip('crouch', .4, .1); if (t > .38 && this.playing !== 'idle' && this.playing !== 'f_idle') this.clip('idle', .42, .06);
-    this.body.rotation.x = -Math.min(1.52, a); this.body.position.y = .13 * f + .0 * k; this.body.position.z = -.25 * k; if (was < .75 && t >= .75) env.event('fell', { id: this.id }); if (t > 7) { this.reset(); } }
-  #loose(dt) { const l = this.loose; if (!l) return; l.v.y -= 9.8 * dt; l.p.position.addScaledVector(l.v, dt); const g = this.y + .03; if (l.p.position.y < g) { l.p.position.y = g; l.v.set(0, 0, 0); l.p.rotation.set(0, l.p.rotation.y, Math.PI / 2); this.loose = null; } }
+  #fall(dt, env) { const was = this.down, H = this.how, T = H.T, b = this.body; this.down += dt; const t = this.down, k = ease(t / (T * .68)), f = clamp((t - T * .26) / T, 0, 1), a = Math.min(1.54, f * f * 1.55), land = T * 1.21;
+    if (was < .02) this.clip('crouch', H.sag * 1.3, .1); if (t > T * .61 && this.playing !== 'idle' && this.playing !== 'f_idle') this.clip('idle', T * .68, .06);
+    b.quaternion.setFromAxisAngle(H.ax, a).multiply(Q().setFromAxisAngle(UP, H.spin * ease(t / (T * 1.15)))); b.position.copy(H.dir).multiplyScalar(.25 * k); b.position.y = (H.onBack ? .13 : .15) * f; if (was < land && t >= land) env.event('fell', { id: this.id }); if (t > 7) { this.reset(); } }
+  // a hit shoves the upper body, and it swings back
+  #jolted(dt) { const j = this.jolt; if (!j) return; j.t += dt; if (j.t > .6) { this.jolt = null; return; } this.#turn(this.B.Spine1, Q().setFromAxisAngle(j.ax, j.s * Math.min(1, j.t * 25) * Math.exp(-j.t * 8)), 1); }
+  // arms, legs and head come to rest differently each time, spread along the ground so nothing goes through it
+  #limp() {
+    const H = this.how, k = ease((this.down - .08) / (H.T * 1.2)), q = this.body.getWorldQuaternion(Q()), out = V3(0, 0, 1).applyQuaternion(q), up = V3(0, 1, 0).applyQuaternion(q), right = V3(1, 0, 0).applyQuaternion(q);
+    [['R', -1], ['L', 1]].forEach(([S, s], i) => { const by = (n, a, ax = out) => this.#turn(this.B[`${S}_${n}`], Q().setFromAxisAngle(ax, a * k), 1); by('UpperArm', s * H.arm[i]); by('Forearm', s * H.elbow[i]); by('Thigh', s * H.leg[i]); if (!H.onBack) by('Foot', 1.05, right); }); this.#turn(this.B.Head, Q().setFromAxisAngle(up, H.head * k), 1);
+  }
   #arms(eye) {
     const B = this.B, w = (n) => B[n].getWorldPosition(V3()); const up = Math.max(this.aim, this.raise), any = Math.max(this.low, up, this.hands); const it = this.item;
     if (this.down) return; const chest = w('Spine2'), to = V3().subVectors(eye, chest); const f = V3(Math.sin(this.yaw), 0, Math.cos(this.yaw)), r = V3(-f.z, 0, f.x); // r: subject's own right

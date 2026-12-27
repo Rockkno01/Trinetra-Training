@@ -39,6 +39,11 @@ export class Effects {
     for (let i = 0, c = Math.round((L.chips || 0) * amount); i < c; i++) this.#next(this.chips, p, V3(J(), J(), J()).multiplyScalar(2.4).addScaledVector(lean, 1.2 + R() * 2.2).add(V3(0, .5, 0)), COL.copy(i % 2 ? skin : base).multiplyScalar(light * (.6 + R() * .5)), 1.6 + R() * 1.4, L.chip * (.45 + R() * .9), { floor, long: L.long || 1, r: V3(R() * 6, R() * 6, R() * 6), w: V3(J(), J(), J()).multiplyScalar(40) });
     for (let i = 0, c = (L.sparks || 0) + (skip ? 6 : 0); i < c; i++) this.spark(p, V3(J(), J(), J()).multiplyScalar(7).addScaledVector(lean, 2 + R() * 7), floor);
   }
+  // bits off something loose: no mark, because the thing itself moves away
+  burst(p, n, d, color, { chips = 0, sparks = 0, wet, breaks }, light, floor) {
+    const base = COL.set(color).multiplyScalar(light).clone(); this.puff(p, n.clone().multiplyScalar(.5), color, wet ? .3 : .22, .5, wet ? .5 : .25, light); for (let i = 0; i < sparks; i++) this.spark(p, V3(J(), J(), J()).multiplyScalar(6).addScaledVector(n, 2), floor);
+    for (let i = 0; i < chips; i++) this.#next(this.chips, breaks ? V3(J() * .05, J() * .2, J() * .05).add(p) : p, V3(J(), J(), J()).multiplyScalar(breaks ? 3.4 : 2.6).addScaledVector(i % 3 ? d : n, 1 + R() * 2).add(V3(0, .9, 0)), COL.copy(base).multiplyScalar(.7 + R() * .6), 2 + R() * 2, (breaks ? .016 : .009) * (.5 + R()), { floor, long: breaks ? 1.8 : 1, r: V3(R() * 6, R() * 6, R() * 6), w: V3(J(), J(), J()).multiplyScalar(40) });
+  }
   spark(p, v, floor = 0) { this.#next(this.sparks, p, v, COL.setRGB(1, .62 + R() * .25, .25 + R() * .2), .12 + R() * .3, .0022, { floor }); }
   update(dt, face) {
     this.#run(this.puffs, dt, (q, i, u) => { q.v.multiplyScalar(Math.exp(-3 * dt)); O.position.copy(q.p); O.quaternion.copy(face); O.rotateZ(q.roll + u * .5); O.scale.setScalar(q.size * (.25 + .9 * Math.sqrt(u))); this.fade.setX(i, q.a * (1 - u) ** 1.5); this.fade.needsUpdate = true; });
