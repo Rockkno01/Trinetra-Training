@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { V3, damp } from '../core/math.js';
 const Q = () => new THREE.Quaternion();
-const blank = () => ({ move: [0, 0], turn: 0, fire: false, fireDown: false, finger: false, command: false, reload: false, dropMag: false, swap: false, mode: false, menu: false, grab: false, crouch: false });
+const blank = () => ({ move: [0, 0], turn: 0, fire: false, fireDown: false, finger: false, command: false, reload: false, rack: false, dropMag: false, swap: false, mode: false, menu: false, grab: false, crouch: false });
 
 export class Input {
   constructor(renderer, camera, rig, el, settings) {
@@ -21,7 +21,7 @@ export class Input {
       const g = this.hand('gun')?.src?.gamepad, o = this.hand('off')?.src?.gamepad, b = (q, i) => !!q?.buttons[i]?.pressed, ax = (q, i) => { const v = q?.axes[i] || 0; return Math.abs(v) < .16 ? 0 : v; };
       s.move = [ax(o, 2), ax(o, 3)]; s.turn = ax(g, 2); s.scrub = ax(g, 2); s.fire = b(g, 0) && g.buttons[0].value > .55; s.fireDown = once('t', s.fire); s.finger = !!(g?.buttons[0]?.touched || g?.buttons[0]?.value > .05); s.squeeze = b(g, 1); s.reload = once('a', b(g, 4)); s.dropMag = once('b', b(g, 5)); s.swap = once('rs', b(g, 3)); s.command = once('lt', b(o, 0)); s.grab = b(o, 1); s.mode = once('x', b(o, 4)); s.menu = once('y', b(o, 5));
     } else {
-      const k = (c) => this.keys.has(c), e = (c) => this.edge.has(c); s.move = [(k('KeyD') ? 1 : 0) - (k('KeyA') ? 1 : 0), (k('KeyS') ? 1 : 0) - (k('KeyW') ? 1 : 0)]; s.scrub = (k('ArrowRight') ? 1 : 0) - (k('ArrowLeft') ? 1 : 0); s.fire = this.mouse[0]; s.fireDown = e('M0'); s.finger = this.mouse[0]; s.reload = e('KeyR'); s.swap = e('KeyF') || e('Digit1') || e('Digit2'); s.mode = e('KeyV'); s.command = e('Space'); s.menu = e('KeyQ') || e('Tab'); s.crouch = k('KeyC') || k('ControlLeft'); s.run = k('ShiftLeft'); this.edge.clear();
+      const k = (c) => this.keys.has(c), e = (c) => this.edge.has(c); s.move = [(k('KeyD') ? 1 : 0) - (k('KeyA') ? 1 : 0), (k('KeyS') ? 1 : 0) - (k('KeyW') ? 1 : 0)]; s.scrub = (k('ArrowRight') ? 1 : 0) - (k('ArrowLeft') ? 1 : 0); s.fire = this.mouse[0]; s.fireDown = e('M0'); s.finger = this.mouse[0]; s.reload = e('KeyR'); s.rack = e('KeyT'); s.swap = e('KeyF') || e('Digit1') || e('Digit2'); s.mode = e('KeyV'); s.command = e('Space'); s.menu = e('KeyQ') || e('Tab'); s.crouch = k('KeyC') || k('ControlLeft'); s.run = k('ShiftLeft'); this.edge.clear();
       this.ads = damp(this.ads, this.mouse[2] ? 1 : 0, 14, dt); this.eyeH = damp(this.eyeH, s.crouch ? .95 : 1.65, 9, dt); this.camera.position.set(0, this.eyeH, 0); this.camera.quaternion.setFromEuler(new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ')); this.camera.updateMatrixWorld(true);
     } return s;
   }

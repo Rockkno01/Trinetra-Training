@@ -41,6 +41,7 @@ Open the printed `https://` address in each headset. The certificate is self-sig
 | Range qualification | Twenty timed targets from 10 to 100 m |
 | Street judgement | Twelve encounters. Some people are armed, some hold a phone or a tool |
 | Compound clearance | Room to room, with hostages to protect |
+| Reloads and stoppages | Ten targets with short magazines and four planned stoppages |
 
 Anyone can turn out to be a threat or harmless, so trainees learn to read hands and behaviour, not appearance. Shooting an unarmed person, a colleague or someone who has surrendered fails the run, however good the shooting was. After each run the trainee stands over the scene and watches it back.
 
@@ -52,6 +53,7 @@ Anyone can turn out to be a threat or harmless, so trainees learn to read hands 
 | Steady with two hands / sights | Left grip | Right mouse |
 | Challenge ("Drop the weapon!") | Left trigger | Space |
 | Reload | A, or B then a magazine from the belt | R |
+| Close the bolt (realistic reloading) | A, or pull the bolt with the left grip | T |
 | Change weapon | Right stick click | F |
 | Move | Walk, or left stick | W A S D |
 | End run or menu | Y | Q |
@@ -61,6 +63,16 @@ Left-handed users can swap hands in the menu.
 ## How bullets behave
 
 Rounds take time to arrive, slow down and drop. Concrete, brick, plaster and earth stop them; wooden crates, drums and sheet metal hide you but do not always stop a round. A carbine round can pass through one person into the next, and that counts against the trainee. A shot is judged by what the person was doing when the trigger was pulled. Rounds that skip off a hard surface are shown and heard but never hurt anyone. The values are in `src/weapons/ballistics.js` and are tuned for training, not measured.
+
+## Reloading
+
+Choose it in the menu, or in the instructor console for a whole class.
+
+- **Simple** (the default): A, or R on a computer, does everything. Spare magazines never run out.
+- **Realistic**: B drops the magazine. Take a fresh one from the belt, seat it, and press A or pull the bolt if the bolt is back or the chamber is empty. Every magazine keeps its own rounds, spares are limited, and a dropped magazine can be picked up again.
+- **Realistic, with jams**: about one round in thirty also causes a stoppage. A misfire or a stuck case clears by pulling the bolt. A double feed clears only with the magazine out.
+
+At Recruit level the caption says what is wrong with the weapon. Reload and clearing times appear in the results. They affect the score only in the Reloads and stoppages drill, which always uses realistic reloading.
 
 ## Safety
 

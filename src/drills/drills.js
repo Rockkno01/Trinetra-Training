@@ -1,15 +1,25 @@
 import { SPOTS } from '../world/layout.js';
 import { PUBLIC } from '../subjects/subject.js';
-import { rng } from '../core/math.js';
+import { rng } from '../core/math.js'; import { JAMS } from '../weapons/action.js';
 // raise: seconds from being seen to raising; fire: seconds aimed before the first shot; p: chance an exposed trainee is hit
 export const LEVEL = [{ raise: [1.5, 2.6], fire: 2.1, p: .35, show: 4.2, hold: 6.5, crowd: 1 }, { raise: [.9, 1.9], fire: 1.35, p: .5, show: 3, hold: 5.5, crowd: 2 }, { raise: [.45, 1.3], fire: .85, p: .7, show: 2.1, hold: 4.6, crowd: 3 }];
 
 export class RangeDrill {
   zone = 'range'; constructor(app, seed) { this.app = app; this.r = rng(seed); this.L = LEVEL[app.settings.level]; this.n = 0; this.wait = 1.2; this.cur = null; const T = app.targets.list, by = (d) => T.filter((t) => t.d === d), seq = []; for (const [d, k] of [[10, 5], [25, 7], [50, 5], [75, 2], [98, 1]]) { let last = null; for (let i = 0; i < k; i++) { let t; do t = this.r.pick(by(d)); while (t === last); last = t; seq.push(t); } } this.seq = seq; }
   begin() { this.app.targets.all(false); }
-  update(dt) { const a = this.app; if (this.cur) { this.cur.left -= dt; if (this.cur.hit || this.cur.left <= 0) { a.targets.drop(this.cur.t); if (!this.cur.hit) a.audio.play('bad', { gain: .5 }); this.cur = null; this.wait = .55 + this.r() * .9; } return; } if (this.n >= this.seq.length) { this.done = true; return; } this.wait -= dt; if (this.wait <= 0) { const t = this.seq[this.n++], far = t.d >= 50 ? 1.6 : 1; a.targets.present(t); this.cur = { t, id: this.n, left: this.L.show * far, hit: false }; if (t.kind === 'steel') { a.hud.say(`Steel, ${t.d === 98 ? 100 : t.d} metres, ${t.pivot.position.x < 0 ? 'left' : 'right'}`); } a.rec.event('target', { id: this.n, d: t.d }); } }
+  update(dt) { const a = this.app; if (this.cur) { this.cur.left -= dt; if (this.cur.hit || this.cur.left <= 0) { a.targets.drop(this.cur.t); if (!this.cur.hit) a.audio.play('bad', { gain: .5 }); this.cur = null; this.wait = .55 + this.r() * .9; } return; } if (this.n >= this.seq.length) { this.done = true; return; } this.wait -= dt; if (this.wait <= 0) { const t = this.seq[this.n++], far = t.d >= 50 ? 1.6 : 1; a.targets.present(t); this.cur = { t, id: this.n, left: this.L.show * far + (this.extra || 0), hit: false }; if (t.kind === 'steel') { a.hud.say(`Steel, ${t.d === 98 ? 100 : t.d} metres, ${t.pivot.position.x < 0 ? 'left' : 'right'}`); } a.rec.event('target', { id: this.n, d: t.d }); } }
   onTarget(h) { if (this.cur && h.target === this.cur.t && !this.cur.hit) { this.cur.hit = true; this.app.audio.play('good', { gain: .5 }); return this.cur.id; } return -1; }
   end() { this.app.targets.all(true); } get progress() { return `${this.n} / ${this.seq.length}`; }
+}
+
+// Short magazines and planned stoppages, so every trainee has to reload and clear the weapon. Two hits drop a target.
+export class ReloadDrill extends RangeDrill {
+  constructor(app, seed) {
+    super(app, seed); const T = app.targets.list, by = (d) => T.filter((t) => t.d === d); this.seq = []; for (const d of [10, 10, 10, 10, 25, 10, 25, 10, 25, 25]) { let t; do t = this.r.pick(by(d)); while (t === this.seq.at(-1)); this.seq.push(t); }
+    this.extra = [14, 10, 7][app.settings.level]; const kinds = this.r.shuffle([...JAMS, 'dud']), at = this.r.shuffle([2, 3, 4, 5, 6, 7, 8, 9]).slice(0, kinds.length); this.plan = new Map(at.map((n, i) => [n, kinds[i]]));
+    const w = app.weapon, loads = rng(seed + 1); if (w.i) w.select(0); w.resetAmmo({ real: true, endless: true, supply: () => 5 + Math.floor(loads() * 4), jams: (a) => { const j = this.plan.get(this.n); if (!this.cur || !j || (j !== 'dud' && !a.mag?.n)) return null; this.plan.delete(this.n); return j; } });
+  }
+  onTarget(h) { if (!this.cur || h.target !== this.cur.t || this.cur.hit) return -1; this.cur.hits = (this.cur.hits || 0) + 1; return this.cur.hits < 2 ? -1 : super.onTarget(h); }
 }
 
 class People { // shared by both scenario drills
@@ -30,4 +40,4 @@ export class CompoundDrill extends People {
   update(dt) { this.t += dt; const open = this.live.filter((s) => s.active && !s.down && s.armed && !s.friendly), unseen = this.live.filter((s) => s.active && !s.alert && !s.down); this.left = open.length; this.calm = open.length || unseen.length ? 0 : this.calm + dt; if (this.calm > 1.6 || this.t > 300) this.done = true; }
   get progress() { return `${this.live.filter((s) => s.alert || s.down || !s.active).length} / ${this.total} found`; }
 }
-export const make = { range: RangeDrill, street: StreetDrill, compound: CompoundDrill };
+export const make = { range: RangeDrill, street: StreetDrill, compound: CompoundDrill, reload: ReloadDrill };
