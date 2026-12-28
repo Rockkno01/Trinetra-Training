@@ -1,0 +1,13 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { footstep, groundOf, GROUNDS, GAITS, Walk, STRIDE } from '../../src/audio/steps.js';
+const seeded = (s) => () => ((s = (s * 16807) % 2147483647) / 2147483647), SR = 48000, sum = (a, i, j) => { let e = 0; for (; i < j; i++) e += a[i] * a[i]; return e; };
+// where most of the sound lies: crossings of zero a second
+const pitch = (a) => { let n = 0; for (let i = 1; i < a.length; i++) if (a[i] * a[i - 1] < 0) n++; return n / 2 / (a.length / SR); };
+const walk = (secs, speed, o = {}, hz = 72) => { const w = new Walk(), at = []; for (let i = 0; i < secs * hz; i++) { const f = w.update(speed / hz, 1 / hz, o); if (f) at.push({ t: i / hz, ...f }); } return { w, at }; };
+
+test('every footstep is clean: no clipping, no clicks at the ends', () => { for (const g in GROUNDS) for (const k in GAITS) for (let s = 1; s < 6; s++) { const a = footstep(SR, g, k, seeded(s * 77)); assert.ok(a.every((x) => Number.isFinite(x) && Math.abs(x) <= 1), g + k); assert.ok(Math.abs(a[0]) < .05 && Math.abs(a.at(-1)) < .01, `${g} ${k} ${a[0]} ${a.at(-1)}`); assert.ok(sum(a, 0, a.length / 2) > sum(a, a.length / 2 | 0, a.length) * 2); } });
+test('no two footsteps are alike', () => { const a = footstep(SR, 'dirt', 'walk', seeded(5)), b = footstep(SR, 'dirt', 'walk', seeded(9)); let d = 0; for (let i = 0; i < a.length; i++) d += (a[i] - b[i]) ** 2; assert.ok(d > sum(a, 0, a.length) * .3); });
+test('earth and concrete sound different', () => { const m = (g) => { let s = 0; for (let i = 1; i < 9; i++) s += pitch(footstep(SR, g, 'walk', seeded(i * 31))); return s / 8; }; assert.ok(Math.abs(m('dirt') - m('concrete')) > 150, `${m('dirt')} ${m('concrete')}`); });
+test('ground under the trainee is matched to a sound', () => { assert.equal(groundOf('sand'), 'dirt'); assert.equal(groundOf('asphalt'), 'asphalt'); assert.equal(groundOf('wood'), 'concrete'); assert.equal(groundOf(undefined), 'concrete'); });
+test('feet land at a natural pace, left and right in turn', () => { for (const [speed, o, mode] of [[1.1, { crouch: true }, 'low'], [2.2, {}, 'walk'], [3.6, { run: true }, 'run']]) for (const hz of [30, 72, 120]) { const { at } = walk(10, speed, o, hz), per = at.length / 10, want = speed / STRIDE[mode][0]; assert.ok(Math.abs(per - want) < .25 && per < 3.1, `${mode} ${hz} ${per}`); assert.ok(at.every((f, i) => !i || f.side === -at[i - 1].side)); } });
+test('one quiet step on stopping, then silence', () => { const { w, at } = walk(1.5, 2.2), after = []; for (let i = 0; i < 200; i++) { const f = w.update(0, 1 / 72); if (f) after.push(f); } assert.ok(after.length <= 1 && (!after.length || after[0].gain < at[0].gain)); });

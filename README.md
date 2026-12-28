@@ -70,6 +70,10 @@ Physics is by [Jolt](https://github.com/jrouwe/joltphysics), through its WebAsse
 
 Casings, magazines and dropped weapons tumble and settle on whatever is under them. Tins, bottles, boxes and fruit fall over, roll or break when hit, and go back to their places for each run. People go down as jointed bodies (`src/subjects/ragdoll.js`): how they fall depends on where and from which side they were hit, and they come to rest on the real floor and against real walls. A hit knocks dust and threads out of the clothing and leaves a hole. There is no blood. Loose things are listed with `z.prop` in `src/world/layout.js`.
 
+## Sound
+
+Every sound is made in code when the game starts, so there are no audio files. Footsteps (`src/audio/steps.js`) are a heel, the sole rolling over grit, and a toe. They differ on asphalt, concrete and earth, and by walking, running and crouching. The order to drop the weapon is a caption; the trainee is the one who shouts it.
+
 ## Recoil
 
 Each shot makes the weapon jump, and leaves the muzzle a little higher than before. The hold brings it down again, so long bursts climb unless the trainee pulls down, fires fewer rounds or holds the weapon better:
