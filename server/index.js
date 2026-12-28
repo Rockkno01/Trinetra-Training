@@ -3,7 +3,7 @@
 import https from 'node:https'; import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib'; import os from 'node:os'; import { randomInt, timingSafeEqual } from 'node:crypto'; import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws'; import selfsigned from 'selfsigned';
 
-const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.ktx2': 'image/ktx2', '.wasm': 'application/wasm', '.bin': 'application/octet-stream', '.woff2': 'font/woff2', '.json': 'application/json', '.md': 'text/plain' };
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.ogg': 'audio/ogg', '.glb': 'model/gltf-binary', '.ktx2': 'image/ktx2', '.wasm': 'application/wasm', '.bin': 'application/octet-stream', '.woff2': 'font/woff2', '.json': 'application/json', '.md': 'text/plain' };
 const DRILLS = new Set(['range', 'street', 'compound', 'reload']), MAX = 256 * 1024;
 
 export async function startServer({ port = 8443, host, pin = String(randomInt(1000, 1e6)).padStart(6, '0'), tls = true, dist = path.join(ROOT, 'dist'), data = path.join(ROOT, '.field') } = {}) {

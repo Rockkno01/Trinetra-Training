@@ -72,7 +72,7 @@ Casings, magazines and dropped weapons tumble and settle on whatever is under th
 
 ## Sound
 
-Every sound is made in code when the game starts, so there are no audio files. Footsteps (`src/audio/steps.js`) are a heel, the sole rolling over grit, and a toe. They differ on asphalt, concrete and earth, and by walking, running and crouching. The order to drop the weapon is a caption; the trainee is the one who shouts it.
+Sounds are made in code when the game starts, except footsteps, which are recordings in `public/sounds`: [Fantozzi's footsteps](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone) (CC0). `src/audio/steps.js` picks hard ground or earth, softens the sound, and times each foot by walking, running and crouching. The order to drop the weapon is a caption; the trainee is the one who shouts it.
 
 ## Recoil
 

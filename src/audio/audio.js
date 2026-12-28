@@ -1,5 +1,9 @@
-// All sound is synthesised at load, so there are no audio files or licences to track.
-import { footstep, GROUNDS, GAITS, VARIANTS } from './steps.js';
+// Sound is synthesised at load, except footsteps, which are recordings (public/sounds, CC0).
+import { GROUNDS, FEET, trim } from './steps.js';
+// adds weight to a footstep and takes the scratch off it, before its loudness is measured
+export function soften(b, G) {
+  const c = new OfflineAudioContext(1, b.length, b.sampleRate), s = c.createBufferSource(), low = c.createBiquadFilter(), top = c.createBiquadFilter(); s.buffer = b; low.type = 'lowshelf'; low.frequency.value = 260; low.gain.value = G.body; top.type = 'lowpass'; top.Q.value = .5; top.frequency.value = G.tone; s.connect(low).connect(top).connect(c.destination); s.start(); return c.startRendering();
+}
 export class Audio {
   constructor() { this.ctx = null; this.buf = {}; this.lis = null; this.voice = null; }
   async start() {
@@ -15,7 +19,7 @@ export class Audio {
     make('thud', .2, (t, n, s) => lp(s, 'a', n, .12) * E(t, .03) * 2 + S(95, t) * E(t, .04)); make('hit', .26, (t, n, s) => n * E(t, .004) * .7 + lp(s, 'a', n, .28) * E(t, .02) * 1.6 + S(135 * E(t, .12) + 40, t) * E(t, .05) + (t > .03 ? lp(s, 'b', n, .5) * E(t - .03, .03) * .35 : 0)); make('stone', .34, (t, n, s) => n * E(t, .004) * .8 + lp(s, 'a', n, .4) * E(t, .025) + lp(s, 'b', n, .1) * E(t, .08) + (t > .07 ? n * E(t - .07, .05) * .05 : 0)); make('timber', .26, (t, n, s) => n * E(t, .003) * .5 + S(310, t) * E(t, .022) + S(545, t) * E(t, .014) * .7 + lp(s, 'a', n, .25) * E(t, .04)); make('metal', .55, (t, n) => n * E(t, .003) * .8 + S(1130, t) * E(t, .1) * .5 + S(1790, t) * E(t, .07) * .4 + S(2930, t) * E(t, .04) * .3); make('soil', .3, (t, n, s) => lp(s, 'a', n, .1) * E(t, .04) * 2 + lp(s, 'b', n, .3) * E(Math.abs(t - .05), .03) * .4);
     make('whine', .7, (t, n, s) => { s.c += 6.2832 * (1500 + 2300 * E(t, .22)) / sr; return (Math.sin(s.c) * .8 + Math.sin(s.c * 1.51) * .25 + lp(s, 'a', n, .5) * .3) * Math.min(1, t / .012) * E(t, .17); }); make('crack', .12, (t, n) => n * E(t, .004) + n * E(t, .02) * .2); make('smash', .5, (t, n, s) => n * E(t, .006) + [[3100, .05], [4350, .07], [5900, .06], [7300, .04]].reduce((a, [f, d], i) => a + S(f, t) * E(Math.max(0, t - i * .012), d) * (t > i * .012 ? .3 : 0), 0) + (t > .12 ? n * E((t * 9 % 1) * .12, .008) * E(t - .12, .12) * .4 : 0)); make('body', .5, (t, n, s) => lp(s, 'a', n, .06) * E(t, .07) * 2 + (t > .16 ? lp(s, 'b', n, .1) * E(t - .16, .05) : 0));
     make('beep', .5, (t) => S(1980, t) * (t < .45 ? 1 : 0) * .6); make('good', .32, (t) => (S(880, t) * E(t, .1) + (t > .08 ? S(1320, t - .08) * E(t - .08, .12) : 0)) * .5); make('bad', .45, (t) => T(3 * (S(155, t) + S(163, t))) * E(t, .25) * .5); make('hurt', .4, (t, n, s) => S(62, t) * E(t, .12) + lp(s, 'a', n, .08) * E(t, .1));
-    this.steps = {}; for (const g in GROUNDS) for (const w in GAITS) this.steps[g + w] = { last: 0, all: Array.from({ length: VARIANTS }, () => { const d = footstep(sr, g, w), b = c.createBuffer(1, d.length, sr); b.copyToChannel(d, 0); return b; }) };
+    this.steps = {}; for (const g in GROUNDS) for (const f of Object.values(FEET).flat()) fetch(`sounds/${g}${f}.ogg`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((a) => c.decodeAudioData(a)).then((b) => soften(b, GROUNDS[g])).then((b) => { this.steps[g + f] = { b, ...trim(b.getChannelData(0), b.sampleRate) }; }).catch((e) => console.warn('footstep not loaded', g + f, e)); // the game runs without them
     make('air', 6, (t, n, s) => lp(s, 'a', n, .012 + .006 * S(1 / 3, t)) + lp(s, 'b', n, .003) * 2);
     const ir = c.createBuffer(2, sr * 1.9, sr); for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let y = 0; for (let i = 0; i < d.length; i++) { const t = i / sr; y += ((Math.random() * 2 - 1) - y) * (.5 * E(t, .5) + .05); d[i] = y * (E(t, .33) + (Math.abs(t - .16 - ch * .03) < .012 ? .8 : 0) + (Math.abs(t - .31 + ch * .02) < .016 ? .45 : 0)); } }
     this.rev = c.createConvolver(); this.rev.buffer = ir; const wet = c.createGain(); wet.gain.value = .55; this.rev.connect(wet).connect(this.out);
@@ -26,10 +30,12 @@ export class Audio {
     if (o.pos) { const p = c.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = n === 'rifle' || n === 'pistol' ? 6 : 2.2; p.rolloffFactor = 1; p.positionX.value = o.pos.x; p.positionY.value = o.pos.y; p.positionZ.value = o.pos.z; g.connect(p); tail = p; }
     s.connect(g); tail.connect(this.out); if (['rifle', 'pistol', 'steel', 'crack', 'body', 'whine', 'metal'].includes(n)) { const r = c.createGain(); r.gain.value = o.pos ? .8 : .5; tail.connect(r).connect(this.rev); } s.start(c.currentTime + (o.delay || 0));
   }
-  // the trainee's own boots, a little to the left and right in turn, never the same one twice running
+  // the trainee's own shoes, a little to the left and right in turn, never the same recording twice running for a foot
   step(ground, { gait, gain, side }) {
-    const c = this.ctx, k = this.steps?.[ground + gait]; if (!c || !k) return; k.last = (k.last + 1 + Math.floor(Math.random() * (k.all.length - 1))) % k.all.length;
-    const s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(), r = c.createGain(); s.buffer = k.all[k.last]; s.playbackRate.value = .94 + Math.random() * .12; g.gain.value = .3 * gain * (.85 + Math.random() * .3); p.pan.value = side * .16; r.gain.value = .1; s.connect(g).connect(p).connect(this.out); p.connect(r).connect(this.rev); s.start();
+    const c = this.ctx, F = FEET[side], G = GROUNDS[ground]; if (!c || !this.steps) return; this.trod ||= {}; const n = this.trod[side] = ((this.trod[side] ?? 0) + 1 + Math.floor(Math.random() * (F.length - 1))) % F.length, k = this.steps[ground + F[n]]; if (!k) return;
+    const s = c.createBufferSource(), top = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(), r = c.createGain(); s.buffer = k.b; s.playbackRate.value = (gait === 'run' ? .98 : .9) * (.96 + Math.random() * .08);
+    top.type = 'lowpass'; top.Q.value = .5; top.frequency.value = G.tone * (gain < .5 ? .6 : gait === 'run' ? 2 : 1.6) * (.9 + Math.random() * .2);
+    g.gain.value = .3 * G.level * gain * k.gain * (.88 + Math.random() * .24); p.pan.value = side * .12; r.gain.value = .07; s.connect(top).connect(g).connect(p).connect(this.out); p.connect(r).connect(this.rev); s.start(0, k.from);
   }
   listener(p, f) { const l = this.ctx?.listener; if (!l) return; if (l.positionX) { l.positionX.value = p.x; l.positionY.value = p.y; l.positionZ.value = p.z; l.forwardX.value = f.x; l.forwardY.value = f.y; l.forwardZ.value = f.z; l.upY.value = 1; l.upZ.value = 0; } else { l.setPosition(p.x, p.y, p.z); l.setOrientation(f.x, f.y, f.z, 0, 1, 0); } }
   say(text, o = {}) { try { const s = window.speechSynthesis; if (!s) return; const u = new SpeechSynthesisUtterance(text); u.rate = o.rate || 1.1; u.pitch = o.pitch || .8; u.volume = 1; s.cancel(); s.speak(u); } catch { /* captions carry it */ } }
