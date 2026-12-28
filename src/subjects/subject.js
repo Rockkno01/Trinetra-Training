@@ -4,8 +4,9 @@ import { V3, clamp, damp, ease, rayCapsule } from '../core/math.js';
 import { probed, openLight } from '../world/shading.js'; import { solid } from '../core/physics.js'; import { Ragdoll } from './ragdoll.js'; import { prepare } from './marks.js'; import { step, timeLeft } from './motion.js';
 const Q = () => new THREE.Quaternion(), UP = V3(0, 1, 0), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), MASS = { rifle: 3.2, pistol: .9, phone: .2, drill: 1.6 };
 // f: has the women's clips. top and legs: colour of the clothes, for the dust a hit knocks out of them
-export const PEOPLE = { soldier: { top: 0x8b8d7e, legs: 0x8b8d7e }, officer: { top: 0x4f6f86, legs: 0x4f6f86 }, worker: { top: 0x1f4f8c, legs: 0x1f4f8c }, man_a: { top: 0x5d564a, legs: 0x1b1b1e }, man_b: { top: 0xb9a27c, legs: 0x3a2c22 }, man_c: { top: 0x9bb4c0, legs: 0x2a2a2e }, man_d: { top: 0x7d1c26, legs: 0x3a3834 }, woman_a: { f: 1, top: 0xd4627c, legs: 0x35506e }, woman_b: { f: 1, top: 0xd9a9a4, legs: 0x35506e }, business_f: { f: 1, top: 0x1a1a20, legs: 0x1a1a20 } };
-export const PUBLIC = ['worker', 'man_a', 'man_b', 'man_c', 'man_d', 'woman_a', 'woman_b', 'business_f'];
+export const PEOPLE = { soldier: { top: 0x8b8d7e, legs: 0x8b8d7e }, officer: { top: 0x4f6f86, legs: 0x4f6f86 }, worker: { top: 0x1f4f8c, legs: 0x1f4f8c }, man_a: { top: 0x5d564a, legs: 0x1b1b1e }, man_b: { top: 0xb9a27c, legs: 0x3a2c22 }, man_c: { top: 0x9bb4c0, legs: 0x2a2a2e }, man_d: { top: 0x7d1c26, legs: 0x3a3834 }, woman_a: { f: 1, top: 0xd4627c, legs: 0x35506e }, woman_b: { f: 1, top: 0xd9a9a4, legs: 0x35506e }, business_f: { f: 1, top: 0x1a1a20, legs: 0x1a1a20 },
+  man_e: { top: 0x4a4b3c, legs: 0x35373d }, man_f: { top: 0x85817a, legs: 0x26262a }, man_g: { top: 0x8a7a5c, legs: 0x6d8296 }, man_h: { top: 0x4a4e50, legs: 0x35506e }, woman_c: { f: 1, top: 0x5a3a2e, legs: 0x7a7258 } };
+export const PUBLIC = ['worker', 'man_a', 'man_b', 'man_c', 'man_d', 'woman_a', 'woman_b', 'business_f', 'man_e', 'man_f', 'man_g', 'man_h', 'woman_c'];
 
 // What someone does decides whether they are a threat. How they look never does: every member of the
 // public can be cast in any behaviour, so trainees cannot learn a "type".
