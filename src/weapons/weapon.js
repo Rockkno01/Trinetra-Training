@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { V3, clamp } from '../core/math.js';
 import { flashTexture } from '../world/decals.js';
-import { Action, Pouch } from './action.js'; import { LooseMags } from './magazines.js'; import { Body } from '../core/physics.js'; import { Recoil, shouldered } from './recoil.js';
+import { Action, Pouch } from './action.js'; import { LooseMags } from './magazines.js'; import { Body, LAYER } from '../core/physics.js'; import { Recoil, shouldered } from './recoil.js';
 const Q = () => new THREE.Quaternion(), FWD = V3(0, 0, -1), SPARE = [5, 3], SHELLS = 28;
 
 // Owns both trainee weapons: pose (one hand, two hands or desktop), recoil, reloading, stoppages and the shot ray.
@@ -12,7 +12,7 @@ export class WeaponSystem {
     this.items = models; this.items.forEach((m) => { m.action = new Action(m.spec.mag); Object.defineProperties(m, { rounds: { get: () => m.action.rounds }, magIn: { get: () => !!m.action.mag } }); m.mode = m.spec.auto ? 'AUTO' : 'SEMI'; m.group.visible = false; this.kick.add(m.group); m.mag0 = m.mag.position.clone(); });
     this.rh = hands.grip; this.kick.add(this.rh); this.lhGun = hands.support; this.kick.add(this.lhGun); this.lhFree = hands.relax; scene.add(this.lhFree);
     this.flash = new THREE.Mesh(new THREE.PlaneGeometry(.34, .34), new THREE.MeshBasicMaterial({ map: flashTexture(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false })); this.flash2 = this.flash.clone(); this.flash2.rotation.y = Math.PI / 2; this.flash2.scale.set(1.5, .7, 1); this.flash.add(this.flash2); this.kick.add(this.flash); this.flash.visible = false;
-    const shell = new THREE.CylinderGeometry(.0045, .0048, .036, 8); this.casings = new THREE.InstancedMesh(shell, models[0].brass, SHELLS); this.casings.frustumCulled = false; this.cs = Array.from({ length: SHELLS }, () => new Body({ half: V3(.005, .018, .005), pts: [V3(0, .0132, 0), V3(0, -.0132, 0)], r: .0048, mass: .012, e: .38, mu: .35, roll: 4, hit: (b, v) => v > 1 && this.audio.play('casing', { pos: b.x, gain: Math.min(.4, v * .12) }) }).place(V3(0, -9, 0))); this.cn = 0; scene.add(this.casings);
+    const shell = new THREE.CylinderGeometry(.0045, .0048, .036, 8); this.casings = new THREE.InstancedMesh(shell, models[0].brass, SHELLS); this.casings.frustumCulled = false; this.cs = Array.from({ length: SHELLS }, () => new Body({ half: V3(.005, .018, .005), rod: .0132, r: .0048, fast: true, layer: LAYER.small, mass: .012, e: .38, mu: .35, roll: 4, hit: (b, v) => v > 1 && this.audio.play('casing', { pos: b.x, gain: Math.min(.4, v * .12) }) }).place(V3(0, -9, 0))); this.cn = 0; scene.add(this.casings);
     this.stuck = new THREE.Mesh(shell, models[0].brass); this.stuck.visible = false; this.kick.add(this.stuck); // the case or round caught in the port during a stoppage
     this.loose = new LooseMags(scene, looseMags, audio, physics);
     this.rec = new Recoil(); this.cool = 0; this.reloading = 0; this.boltT = 0; this.flashT = 0; this.pos = V3(); this.quat = Q(); this.held = null; this.fresh = true; this.safe = false; this.left = null; this.pullZ = 0; this.rackT = 0; this.resetAmmo(); this.select(0);

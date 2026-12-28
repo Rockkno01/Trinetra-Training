@@ -1,20 +1,20 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { V3 } from '../core/math.js'; import { Body, corners } from '../core/physics.js';
+import { V3 } from '../core/math.js'; import { Body } from '../core/physics.js';
 import { TINT } from './layout.js'; import { probedEach } from './shading.js';
 // Loose things standing about the training areas: tins, bottles, cardboard boxes and fruit. They fall over, roll or break when hit.
 // One instanced mesh per kind. The layout says where each one starts, and every run puts them back.
 const HIDE = new THREE.Matrix4().makeScale(0, 0, 0), ONE = V3(1, 1, 1), L4 = new THREE.Vector4(), ring = (r, y, n = 4) => Array.from({ length: n }, (_, i) => V3(Math.cos(i / n * 6.2832) * r, y, Math.sin(i / n * 6.2832) * r));
 const paint = (g, r, gr = r, b = r) => { const q = g.index ? g.toNonIndexed() : g, n = q.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.set([r, gr, b], i * 3); q.setAttribute('color', new THREE.BufferAttribute(c, 3)); return q; };
-// half: half size. cost: what a round loses going through. push: how much of a round's punch it takes. ball: size for bumping into others
+// half: half size. cost: what a round loses going through. push: how much of a round's punch it takes
 const KIND = {
-  can: { half: V3(.036, .056, .036), pts: [...ring(.032, .052, 6), ...ring(.032, -.052, 6)], r: .004, mass: .3, ball: .04, e: .35, roll: 1.6, cost: .02, push: .8, sound: 'metal', rate: 1.5, chips: 0, sparks: 4,
+  can: { half: V3(.036, .056, .036), round: true, mass: .3, e: .35, roll: 1.6, cost: .02, push: .8, sound: 'metal', rate: 1.5, chips: 0, sparks: 4,
     shape: () => mergeGeometries([paint(new THREE.CylinderGeometry(.034, .034, .1, 10), 1), ...[-1, 1].map((s) => paint(new THREE.CylinderGeometry(.0355, .0355, .008, 10).translate(0, s * .052, 0), .5))]), look: { roughness: .35, metalness: .25 } },
-  bottle: { half: V3(.036, .13, .036), pts: [...ring(.033, -.127), ...ring(.012, .127)], r: .003, mass: .5, ball: .04, breaks: true, cost: .02, push: 1, sound: 'smash', rate: 1, chips: 16, color: 0x9fc4a0,
+  bottle: { half: V3(.036, .13, .036), pts: [...ring(.036, -.13, 8), ...ring(.036, .03, 8), ...ring(.0145, .13, 6)], mass: .5, breaks: true, cost: .02, push: 1, sound: 'smash', rate: 1, chips: 16, color: 0x9fc4a0,
     shape: () => paint(new THREE.LatheGeometry([[0, -.13], [.034, -.13], [.036, -.12], [.036, .03], [.03, .06], [.014, .085], [.0125, .12], [.0145, .122], [.0145, .13], [0, .13]].map(([x, y]) => new THREE.Vector2(x, y)), 10), 1), look: { roughness: .08, metalness: .35 } },
-  box: { half: V3(.17, .12, .13), r: 0, mass: 1.2, ball: .14, e: .1, roll: 4, cost: .03, push: 1, sound: 'timber', rate: .8, chips: 4, color: 0xb08d5f,
+  box: { half: V3(.17, .12, .13), mass: 1.2, e: .1, roll: 4, cost: .03, push: 1, sound: 'timber', rate: .8, chips: 4, color: 0xb08d5f,
     shape: () => mergeGeometries([paint(new THREE.BoxGeometry(.34, .24, .26), .42, .25, .11), paint(new THREE.BoxGeometry(.342, .242, .05), .55, .38, .19)]), look: { roughness: .9 } },
-  fruit: { half: V3(.105, .105, .105), pts: [V3()], r: .105, mass: 1.1, ball: .105, e: .25, roll: .9, cost: .12, push: .9, sound: 'soil', rate: 1.3, chips: 9, wet: true, shape: () => paint(new THREE.SphereGeometry(.105, 12, 8), 1), look: { roughness: .55 } },
+  fruit: { half: V3(.105, .105, .105), r: .105, mass: 1.1, e: .25, roll: .9, cost: .12, push: .9, sound: 'soil', rate: 1.3, chips: 9, wet: true, shape: () => paint(new THREE.SphereGeometry(.105, 12, 8), 1), look: { roughness: .55 } },
 };
 
 export class Props {
@@ -25,7 +25,7 @@ export class Props {
   // put everything back where the layout has it
   show(lay) {
     for (const s of Object.values(this.sets)) s.m.count = 0; this.items = lay.loose.map(({ kind, at, yaw, tint }) => {
-      const K = KIND[kind], s = this.sets[kind], i = s.m.count++, body = new Body({ ...K, pts: K.pts || corners(K.half), hit: (b, v) => this.audio.play(K.sound === 'smash' ? 'metal' : K.sound, { pos: b.x, gain: Math.min(.5, v * .09), rate: K.rate }) }); body.ball = K.ball; body.place(V3(at[0], at[1] + K.half.y, at[2]), new THREE.Quaternion().setFromAxisAngle(V3(0, 1, 0), yaw)); this.physics.add(body, false);
+      const K = KIND[kind], s = this.sets[kind], i = s.m.count++, body = new Body({ ...K, hit: (b, v) => this.audio.play(K.sound === 'smash' ? 'metal' : K.sound, { pos: b.x, gain: Math.min(.5, v * .09), rate: K.rate }) }); body.place(V3(at[0], at[1] + K.half.y, at[2]), new THREE.Quaternion().setFromAxisAngle(V3(0, 1, 0), yaw)); this.physics.add(body, false);
       const it = { K, s, i, body, broken: false, shown: true, tint: new THREE.Color().setRGB(...TINT[tint], THREE.SRGBColorSpace) }; s.m.setColorAt(i, it.tint); this.#move(it); this.#light(it); return it;
     });
     for (const s of Object.values(this.sets)) { s.m.visible = s.m.count > 0; s.m.instanceColor.needsUpdate = true; }
